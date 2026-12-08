@@ -4,19 +4,22 @@
 
 Cài **local**: trong thư mục dự án, chạy một lần `export PATH="$PWD/.claude/bin:$PATH"`. Cài **public**: chạy một lần `export PATH="$HOME/.claude/bin:$PATH"` (dùng được ở mọi thư mục).
 
-Rồi mở bằng lệnh của vai trò bạn:
+Rồi mở bằng lệnh của vai trò bạn: (dùng lệnh teminal)
 
-| Vai trò | Lệnh | Vai trò | Lệnh |
-| --- | --- | --- | --- |
-| Backend | `cc-be` | BA / Product Owner | `cc-ba` |
-| Frontend | `cc-fe` | UI/UX Designer | `cc-ux` |
-| Mobile | `cc-mb` | Data analyst | `cc-da` |
-| QA / Tester | `cc-qa` | Tech writer | `cc-doc` |
-| DevOps / SRE | `cc-ops` | PM / Scrum master | `cc-pm` |
-| Security | `cc-sec` | Support / CS | `cc-cs` |
-| DBA / Data engineer | `cc-db` | Tech lead / Reviewer | `cc-lead` |
+
+| Vai trò            | Lệnh    | Vai trò             | Lệnh     |
+| --------------------- | ---------- | ---------------------- | ----------- |
+| Backend             | `cc-be`  | BA / Product Owner   | `cc-ba`   |
+| Frontend            | `cc-fe`  | UI/UX Designer       | `cc-ux`   |
+| Mobile              | `cc-mb`  | Data analyst         | `cc-da`   |
+| QA / Tester         | `cc-qa`  | Tech writer          | `cc-doc`  |
+| DevOps / SRE        | `cc-ops` | PM / Scrum master    | `cc-pm`   |
+| Security            | `cc-sec` | Support / CS         | `cc-cs`   |
+| DBA / Data engineer | `cc-db`  | Tech lead / Reviewer | `cc-lead` |
 
 Mỗi lệnh mở Claude Code với đúng quyền của vai trò. Tắt session là hết hiệu lực, không ảnh hưởng người khác. Bạn có thể thêm tham số cho `claude`, ví dụ `cc-be --resume`.
+
+Dùng ứng dụng (không có terminal)? Xem [Dùng trong ứng dụng](app.md): lệnh `/crew:be`, `/crew:qa`...
 
 Cách khác: trong Claude Code gõ `/plugin marketplace add <org>/guardrails-crew`, rồi `/plugin install role-backend@guardrails-crew`.
 
@@ -58,14 +61,15 @@ Agent **dừng** khi: hết việc; có file `STOP_AGENT` ở gốc worktree; b�
 
 ## Leader: việc hằng ngày
 
-| Việc | Làm gì | Khi nào |
-| --- | --- | --- |
-| Giao việc | Duyệt `TASKS.md` trước khi agent chạy | Hằng ngày |
-| Trả lời câu hỏi | Đọc `QUESTIONS.md`: đưa giá trị giả, tự làm phần đó, hoặc huỷ việc. Không mở quyền đọc secret cho agent | Hằng ngày |
-| Review và merge | Review Pull Request của agent; chỉ leader hoặc người được giao mới merge | Hằng ngày |
-| Giám sát | Đọc `.claude/crew-state/audit.jsonl` (mọi lệnh và file AI đã đụng tới, các lần bị chặn). Chú ý lần cố đọc file bí mật, bị chặn nhiều, chi phí tăng | Hằng tuần |
-| Quản lý cấu hình | Mọi thay đổi quyền, hook, vai trò đi qua Pull Request leader duyệt | Khi có thay đổi |
-| Tài khoản và secret | Dùng tài khoản bot GitHub riêng, quyền tối thiểu (chỉ push `agent/*`, hết hạn ngắn). Secret để trong secret manager | Hằng tháng |
+
+| Việc                  | Làm gì                                                                                                                                                                      | Khi nào           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Giao việc             | Duyệt `TASKS.md` trước khi agent chạy                                                                                                                                     | Hằng ngày        |
+| Trả lời câu hỏi    | Đọc `QUESTIONS.md`: đưa giá trị giả, tự làm phần đó, hoặc huỷ việc. Không mở quyền đọc secret cho agent                                                   | Hằng ngày        |
+| Review và merge       | Review Pull Request của agent; chỉ leader hoặc người được giao mới merge                                                                                             | Hằng ngày        |
+| Giám sát             | Đọc `.claude/crew-state/audit.jsonl` (mọi lệnh và file AI đã đụng tới, các lần bị chặn). Chú ý lần cố đọc file bí mật, bị chặn nhiều, chi phí tăng | Hằng tuần        |
+| Quản lý cấu hình   | Mọi thay đổi quyền, hook, vai trò đi qua Pull Request leader duyệt                                                                                                     | Khi có thay đổi |
+| Tài khoản và secret | Dùng tài khoản bot GitHub riêng, quyền tối thiểu (chỉ push `agent/*`, hết hạn ngắn). Secret để trong secret manager                                              | Hằng tháng       |
 
 Thông báo cho leader (câu hỏi mới, agent dừng, sự cố) được ghi vào `.claude/crew-state/notifications.log`. Đặt biến `GUARDRAILS_NOTIFY_WEBHOOK` (URL Slack incoming webhook, https) để gửi thêm lên Slack.
 

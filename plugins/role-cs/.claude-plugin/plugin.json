@@ -1,6 +1,6 @@
 {
   "name": "role-cs",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Vai trò Support / CS: phân loại ticket, tra lỗi đã biết, soạn câu trả lời. Không ghi repo; dữ liệu cá nhân bị che.",
   "author": {
     "name": "guardrails-crew"

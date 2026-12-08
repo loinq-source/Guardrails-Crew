@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+- Plugin `crew`: lệnh `/crew:*` dùng được trong ứng dụng (VS Code, desktop): `status`, `install`, `uninstall`, `doctor`, `off` và `/crew:<vai trò>` (be, fe, qa, ba...) để bật vai trò cho dự án. Chưa thử trong ứng dụng thật; xem `docs/app.md`.
+
 ## 1.3.0
 
 - Lệnh cài nhanh bắt đầu bằng `rm -rf ~/.gc` để chạy lại hoặc nâng cấp không bị lỗi "destination path already exists".

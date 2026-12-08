@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Guardrails và vai trò cho Claude Code",
-    "version": "1.3.0"
+    "version": "1.4.0"
   },
   "plugins": [
     {
@@ -82,6 +82,11 @@
       "name": "role-cs",
       "source": "./plugins/role-cs",
       "description": "Vai trò Support / CS: phân loại ticket, tra lỗi đã biết, soạn câu trả lời. Không ghi repo; dữ liệu cá nhân bị che."
+    },
+    {
+      "name": "crew",
+      "source": "./plugins/crew",
+      "description": "Lệnh /crew:* trong ứng dụng Claude Code: cài, gỡ, kiểm tra, xem trạng thái và bật vai trò cho dự án."
     }
   ]
 }
