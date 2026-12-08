@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""install: cài guardrails-crew vào một dự án bằng MỘT lệnh (setup project + kiểm tra doctor, tuỳ chọn gói quản trị).
+
+  git clone --depth 1 --branch <TAG> <URL-repo> ~/.guardrails-crew
+  ~/.guardrails-crew/scripts/install --roles backend,frontend,qa [--target DIR] [--leader @org/leaders] [--admin]
+
+Phải chạy từ bản clone ĐÚNG TAG (không cài từ nhánh main chưa duyệt); --dev bỏ qua kiểm tra này khi phát triển.
+Không tải gì từ internet, không đọc hay tạo secret, không sửa cấu hình shell của bạn.
+"""
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+S = REPO / "scripts"
+
+
+def tag() -> str:
+    r = subprocess.run(["git", "-C", str(REPO), "describe", "--exact-match", "--tags", "HEAD"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def step(title: str, cmd: list[str]) -> int:
+    print(f"\n==> {title}\n    $ {' '.join(cmd)}", flush=True)
+    return subprocess.run(cmd).returncode
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="install", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--roles", required=True, help="ví dụ backend,frontend,qa (hoặc alias cc-be,cc-fe)")
+    p.add_argument("--target", default=".", help="thư mục dự án (mặc định: thư mục hiện tại)")
+    p.add_argument("--leader", help="người/nhóm sở hữu trong CODEOWNERS, ví dụ @org/leaders")
+    p.add_argument("--marketplace", help="org/guardrails-crew, để gợi ý thành viên cài plugin")
+    p.add_argument("--admin", action="store_true", help="cài thêm gói quản trị cho máy này (dùng sudo)")
+    p.add_argument("--open-pr", action="store_true", help="tạo nhánh, commit và mở Pull Request (cần gh)")
+    p.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ thay đổi gì")
+    p.add_argument("--dev", action="store_true", help="cho phép chạy từ clone không đúng tag (chỉ khi phát triển)")
+    a = p.parse_args()
+
+    if not a.dev and not tag():
+        print("Từ chối: bản clone này không đứng đúng một tag phát hành. Clone lại bằng "
+              "`git clone --depth 1 --branch <TAG> <URL>` rồi chạy lại.", file=sys.stderr)
+        return 2
+    print(f"guardrails-crew {tag() or '(dev)'}: cài vào {Path(a.target).resolve()}")
+
+    py = sys.executable
+    if a.admin:
+        sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
+        rc = step("Gói quản trị (managed settings, hook bắt buộc)", [*sudo, py, str(S / "install-managed"), *(["--dry-run"] if a.dry_run else [])])
+        if rc:
+            return rc
+    cmd = [py, str(S / "setup"), "project", "--target", a.target, "--roles", a.roles]
+    for flag, val in (("--leader", a.leader), ("--marketplace", a.marketplace)):
+        if val:
+            cmd += [flag, val]
+    cmd += [f for f, on in (("--open-pr", a.open_pr), ("--dry-run", a.dry_run)) if on]
+    rc = step("Cài vào dự án", cmd)
+    if rc or a.dry_run:
+        return rc
+    rc = step("Kiểm tra", [py, str(S / "doctor"), "--project", a.target, *(["--require-managed"] if a.admin else [])])
+    print("\nXong. Mở session theo vai trò (một lần: export PATH=\"$PWD/.claude/bin:$PATH\"), ví dụ `cc-be`, `cc-qa`."
+          if rc == 0 else "\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
+    return rc
+
+
+sys.exit(main())
