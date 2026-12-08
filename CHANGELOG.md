@@ -1,5 +1,10 @@
 # Changelog
 
+## Chưa phát hành
+
+- Viết lại toàn bộ tài liệu cho dễ đọc: README gọn, mỗi chủ đề một trang trong `docs/`, 14 hướng dẫn vai trò cùng một mẫu, trang câu hỏi cho leader chia thành "cần bạn quyết" và "đã chọn sẵn".
+- Lệnh cài nhanh rút gọn: `git clone -q -b v1.1.0 --depth 1 <URL> ~/.gc && ~/.gc/scripts/install --roles ...`.
+
 ## 1.1.0
 
 - Thêm 6 role nhóm không viết code: `role-ba`, `role-ux`, `role-da`, `role-doc`, `role-pm`, `role-cs` (hook, skill, subagent, scope).

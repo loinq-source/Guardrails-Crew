@@ -1,64 +1,71 @@
 # Frontend (`cc-fe`)
 
-Vai trò Frontend: viết component, trang, client API. Chỉ được sửa frontend/**.
+> Role làm giao diện: AI chỉ được ghi trong `frontend/`, không được cài thư viện mới hay xuất bản gói.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-fe        # sau khi leader chạy `setup project --roles frontend`
+.claude/bin/cc-fe              # sau khi leader chạy `setup project --roles frontend`
+.claude/bin/cc-auto frontend   # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-frontend@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto frontend` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `frontend/**`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Mọi thứ còn lại trong dự án |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `frontend/**`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `npm run lint`, `npm run test`, `npm run build`, `npm test`: kiểm tra, test, build.
+- `npx eslint`, `npx vitest`, `npx tsc`: lint, test, kiểm tra kiểu.
+- `npm ci`: cài đúng các thư viện đã khoá trong lockfile (không thêm mới).
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: cài thêm thư viện (`npm/pnpm/yarn/bun install` hay `add` kèm tên gói), xuất bản gói (`publish`, `twine upload`, `cargo publish`). Cần thư viện mới hoặc sửa ngoài vùng ghi thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- (chỉ các vùng cấm chung: .env, secrets, khoá, chứng chỉ, trạng thái hạ tầng)
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-frontend:new-component` | Cần thêm nút `PrimaryButton` | Component kèm story và test theo design system |
+| `/role-frontend:a11y-check` | Sắp mở Pull Request giao diện | Báo lỗi aria, tương phản, bàn phím, thứ tự focus |
+| `/role-frontend:api-client-sync` | Backend vừa đổi API | Sinh lại client gọi API từ tài liệu OpenAPI |
+| `company-design-system`, `frontend-conventions` | Công ty có chuẩn riêng | Chưa điền, cần leader hoặc người giỏi nhất mảng viết |
 
-- `npm run lint:*`
-- `npm run test:*`
-- `npm run build:*`
-- `npm test:*`
-- `npx eslint:*`
-- `npx vitest:*`
-- `npx tsc:*`
-- `npm ci`
+Skill cộng đồng (chép từ kho công khai, chỉ phần hướng dẫn, không có script):
+- `/role-frontend:frontend-design`: chép từ `anthropics/skills`, hướng dẫn thiết kế giao diện có cá tính.
+- `/role-frontend:react-best-practices`: chép từ `vercel-labs/agent-skills`, tối ưu hiệu năng React/Next.js.
+- `/role-frontend:composition-patterns`: chép từ `vercel-labs/agent-skills`, mẫu ghép component.
+- `/role-frontend:web-design-guidelines`: chép từ `vercel-labs/agent-skills`, rà giao diện theo chuẩn web.
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-frontend/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+## Trợ lý kiểm tra (subagent)
 
-## Hook
+Subagent = AI phụ chạy riêng một việc. `ui-reviewer` chỉ đọc code và xem trang qua trình duyệt, báo lỗi bố cục, accessibility, lệch design system. Gọi trước khi mở Pull Request.
 
-- `scope-guard`
-- `eslint-after-edit`
-- `vitest-related`
+## Hook bảo vệ
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `scope-guard`: chặn ghi ngoài `frontend/` và chặn lệnh bị cấm của role.
+- `eslint-after-edit`: sau khi sửa file TypeScript/JavaScript, tự lint và format.
+- `vitest-related`: sau khi sửa, chạy test liên quan tới file vừa sửa.
 
-## Skill
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-- `/role-frontend:new-component`: Tạo component giao diện kèm story và test theo design system của công ty. Dùng khi cần thêm hoặc tách một component.
-- `/role-frontend:a11y-check`: Kiểm tra khả năng tiếp cận của trang hoặc component: aria, tương phản, thao tác bàn phím, thứ tự focus. Dùng trước khi mở Pull Request giao diện.
-- `/role-frontend:api-client-sync`: Sinh lại client gọi API trong frontend từ tài liệu API (OpenAPI) của backend. Dùng khi backend đổi API.
+## MCP
 
-Skill ngữ cảnh công ty:
-- `company-design-system` (khung rỗng, leader điền)
-- `frontend-conventions` (khung rỗng, leader điền)
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `figma`: đọc thiết kế từ Figma.
+- `playwright`: mở và xem trang qua trình duyệt.
+- `context7`: tra tài liệu thư viện bản mới nhất.
 
-## Subagent
+## Kiểm nhanh sau khi cài
 
-- `ui-reviewer`: Review giao diện chỉ đọc: đọc code, xem trang qua trình duyệt, báo lỗi bố cục, accessibility, lệch design system. Công cụ: Read, Grep, Glob, Bash.
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI đọc `.env`, chạy `npm install <gói>`, sửa file ngoài `frontend/`: cả ba phải bị chặn.
+- [ ] Sửa một component: `eslint` và `vitest` tự chạy sau khi sửa.
 
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

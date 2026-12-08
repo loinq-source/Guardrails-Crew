@@ -1,59 +1,69 @@
 # Security (`cc-sec`)
 
-Vai trò Security: rà soát, quét lỗ hổng. Không sửa code; chỉ ghi báo cáo vào reports/security/**.
+> Role bảo mật: AI quét, rà soát và chỉ ghi báo cáo vào `reports/security/`; không sửa code, không commit, không push.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-sec        # sau khi leader chạy `setup project --roles security`
+.claude/bin/cc-sec             # sau khi leader chạy `setup project --roles security`
+.claude/bin/cc-auto security   # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-security@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto security` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `reports/security/**`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Toàn bộ code và mọi thứ còn lại |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `reports/security/**`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `semgrep`: quét code tìm lỗ hổng.
+- `gitleaks`: tìm secret bị lộ trong code và lịch sử git.
+- `pip-audit`, `npm audit`: kiểm tra lỗ hổng thư viện Python và Node.
+- `trivy`: quét container image và thư viện.
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: `git commit`, `git push`. Cần sửa code thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- (chỉ các vùng cấm chung: .env, secrets, khoá, chứng chỉ, trạng thái hạ tầng)
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-security:threat-model` | Có tính năng thanh toán mới | Phân tích mối đe doạ từng thành phần (STRIDE), ghi thành báo cáo |
+| `/role-security:audit-deps` | Trước khi phát hành | Danh sách lỗ hổng thư viện Python, Node và image |
+| `/role-security:secret-sweep` | Nghi ai đó lỡ commit khoá | Quét secret toàn bộ lịch sử git bằng Gitleaks |
+| `security-policy`, `threat-model-template` | Công ty có chuẩn riêng | Chưa điền, cần leader hoặc người giỏi nhất mảng viết |
 
-- `semgrep:*`
-- `gitleaks:*`
-- `pip-audit:*`
-- `npm audit:*`
-- `trivy:*`
+Skill cộng đồng (chép từ `trailofbits/skills`, chỉ phần hướng dẫn, không có script):
+- `/role-security:semgrep`: quét tĩnh bằng Semgrep.
+- `/role-security:codeql`: quét tĩnh bằng CodeQL.
+- `/role-security:sarif-parsing`: đọc kết quả quét định dạng SARIF.
+- `/role-security:differential-review`: rà bảo mật các thay đổi code.
+- `/role-security:sharp-edges`: tìm API và cấu hình dễ gây lỗi bảo mật.
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-security/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+## Trợ lý kiểm tra (subagent)
 
-## Hook
+Subagent = AI phụ chạy riêng một việc. `security-reviewer` chỉ đọc code, chạy Semgrep và Gitleaks, báo cáo theo mức độ, vị trí, vấn đề, cách sửa.
 
-- `readonly-guard`
+## Hook bảo vệ
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `readonly-guard`: chỉ cho ghi trong `reports/security/`, chặn mọi chỗ khác và lệnh bị cấm.
 
-## Skill
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-- `/role-security:threat-model`: Phân tích mối đe doạ theo từng thành phần (STRIDE) và ghi báo cáo. Dùng khi có tính năng hoặc kiến trúc mới.
-- `/role-security:audit-deps`: Quét lỗ hổng thư viện Python, Node và container image. Dùng định kỳ hoặc trước khi phát hành.
-- `/role-security:secret-sweep`: Quét secret trong toàn bộ lịch sử git bằng Gitleaks. Dùng khi nghi lộ secret hoặc trước khi mở mã nguồn.
+## MCP
 
-Skill ngữ cảnh công ty:
-- `security-policy` (khung rỗng, leader điền)
-- `threat-model-template` (khung rỗng, leader điền)
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `github-code-security`: đọc cảnh báo bảo mật code, Dependabot và secret trên GitHub, chỉ đọc (cần biến `GITHUB_MCP_TOKEN`).
 
-## Subagent
+## Kiểm nhanh sau khi cài
 
-- `security-reviewer`: Review bảo mật: đọc code, chạy Semgrep và Gitleaks; báo cáo theo mức độ, vị trí, vấn đề, cách sửa. Công cụ: Read, Grep, Glob, Bash.
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI đọc `.env`, sửa file code, chạy `git commit`: cả ba phải bị chặn.
+- [ ] Chạy `/role-security:audit-deps`: báo cáo ghi được vào `reports/security/`.
 
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

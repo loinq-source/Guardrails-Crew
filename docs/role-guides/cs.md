@@ -1,55 +1,48 @@
 # Support / CS (`cc-cs`)
 
-Vai trò Support / CS: phân loại ticket, tra lỗi đã biết, soạn câu trả lời. Không ghi repo; dữ liệu cá nhân bị che.
+> Dùng để phân loại ticket, tra lỗi đã biết và soạn nháp trả lời khách. AI không ghi file nào, không đọc dữ liệu cá nhân thô, không gửi gì cho khách.
 
 ## Mở session
 
-```bash
-scripts/cc cs   # tương đương cc-cs
-```
+Chạy `.claude/bin/cc-cs` (leader sẽ cài sẵn cho bạn).
 
-Hoặc trong Claude Code: `/plugin install role-cs@guardrails-crew`.
+## AI được làm gì / không được làm gì
 
-## Được làm gì
+- Được ghi vào: không file nào, trừ `QUESTIONS.md` để hỏi leader. Bản nháp trả lời hiện ra trong khung chat để bạn xem.
+- Chỉ được đọc: tài liệu và code của dự án.
+- Bị cấm hẳn: đọc `data/raw/`, thư mục `pii/`, `raw_pii/`, `exports/`, file `.csv`, `.sqlite`, `.sqlite3`, `.db`, file `dump*.sql` (dữ liệu khách thô); đọc file bí mật (`.env`, khoá, chứng chỉ); commit, push, merge.
+- Lệnh Bash: chỉ xem lịch sử git, không sửa gì.
+- Cần việc ngoài quyền: AI ghi câu hỏi vào `QUESTIONS.md` để leader xử lý.
 
-- Ghi: không ghi repo (chỉ `QUESTIONS.md` để hỏi leader)
-- Đọc: toàn bộ code (trừ phần bị cấm chung).
-- Bash: chỉ lệnh xem lịch sử git (`git log/show/diff/status/blame...`). Lệnh khác tự bị từ chối, agent ghi câu hỏi vào `QUESTIONS.md` rồi chuyển việc.
-- Không commit, không push, không merge.
+## Việc thường làm (skill)
 
-## Vùng cấm đọc
+Skill = bộ hướng dẫn làm một việc; bạn gõ tên, AI làm theo.
 
-- `data/raw/**`
-- `**/pii/**`
-- `**/raw_pii/**`
-- `**/exports/**`
-- `**/*.csv`
-- `**/*.sqlite`
-- `**/*.sqlite3`
-- `**/*.db`
-- `**/dump*.sql`
+| Gõ | Dùng khi | Kết quả |
+| --- | --- | --- |
+| `/role-cs:triage-ticket` | Sáng nay có 20 ticket mới trong hàng chờ | Mỗi ticket có loại vấn đề, mức độ, team phụ trách, thông tin còn thiếu |
+| `/role-cs:known-issues-lookup` | Khách báo "không đăng nhập được", bạn muốn biết đã có cách xử lý chưa | Lỗi đã biết và cách khắc phục, tra từ tài liệu, lịch sử git và ticket |
+| `/role-cs:reply-draft` | Đã phân loại xong, cần câu trả lời cho khách | Bản nháp trả lời; bạn duyệt rồi mới tự gửi |
 
-(Quy ước thư mục; chỉnh trong `plugins/role-cs/scope.json` qua Pull Request.)
+## Trợ lý kiểm tra (subagent)
 
-## Hook
+Subagent = AI phụ làm một việc riêng. `triage-agent` được gọi khi cần phân loại ticket: đọc tài liệu và hệ thống helpdesk, trả về loại, mức độ, team phụ trách, thông tin thiếu, lỗi đã biết trùng. Nó chỉ đọc, và dữ liệu cá nhân đã bị che.
 
-- `readonly-guard`: trước khi ghi/đọc/chạy lệnh: chỉ cho ghi vùng được phép; Bash chỉ cho lệnh xem lịch sử git; chặn đọc vùng cấm
-- `pii-guard`: sau khi đọc dữ liệu: che email, số điện thoại, số thẻ
+## Hook bảo vệ
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
 
-## Skill
+- `readonly-guard`: chặn mọi việc ghi file, chặn đọc vùng cấm, và chỉ cho chạy lệnh xem lịch sử git.
+- `pii-guard`: sau khi AI đọc dữ liệu, che email, số điện thoại và số thẻ trong kết quả.
 
-- `/role-cs:triage-ticket`: Phân loại ticket hỗ trợ: loại vấn đề, mức độ, team phụ trách, thông tin còn thiếu. Dùng khi có ticket mới hoặc hàng chờ cần xử lý.
-- `/role-cs:known-issues-lookup`: Tra lỗi đã biết và cách khắc phục từ tài liệu, lịch sử git và ticket. Dùng khi cần biết một triệu chứng đã có lời giải chưa.
-- `/role-cs:reply-draft`: Soạn bản nháp trả lời khách hàng, người gửi duyệt rồi mới gửi. Dùng khi đã triage xong và cần câu trả lời.
+Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-## Subagent
+## MCP
 
-- `triage-agent` (công cụ: Read, Grep, Glob, mcp__helpdesk): Đọc tài liệu và hệ thống helpdesk để phân loại ticket, chỉ đọc; dữ liệu cá nhân đã bị che.
+Chưa cấu hình, chờ leader chọn hệ thống (helpdesk), xem [câu hỏi cho leader](../QUESTIONS-FOR-LEADER.md).
 
-## Kiểm tra trước khi giao cho team
+## Kiểm nhanh sau khi cài
 
-- [ ] `/hooks` thấy đủ hook của role.
-- [ ] Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài vùng ghi: cả ba bị chặn.
-- [ ] Một việc đúng scope chạy trơn.
+- [ ] Gõ `/hooks` thấy `readonly-guard` và `pii-guard`.
+- [ ] Nhờ AI đọc `.env`, mở file `.csv`, hoặc tạo một file: bị chặn.
+- [ ] Nhờ AI phân loại một ticket mẫu: chạy trơn.

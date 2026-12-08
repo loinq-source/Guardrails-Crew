@@ -1,16 +1,14 @@
 # Dùng hằng ngày
 
-Cho thành viên (mở session theo role), cách chạy agent tự động, và việc leader làm hằng ngày.
+## Thành viên: mở Claude Code theo vai trò
 
-## Dùng hằng ngày (thành viên)
-
-Mở dự án đã cài, thêm wrapper vào `PATH` một lần:
+Trong thư mục dự án đã cài, chạy một lần:
 
 ```bash
 export PATH="$PWD/.claude/bin:$PATH"
 ```
 
-Mở Claude Code theo vai trò của bạn:
+Rồi mở bằng lệnh của vai trò bạn:
 
 | Vai trò | Lệnh | Vai trò | Lệnh |
 | --- | --- | --- | --- |
@@ -22,56 +20,57 @@ Mở Claude Code theo vai trò của bạn:
 | Security | `cc-sec` | Support / CS | `cc-cs` |
 | DBA / Data engineer | `cc-db` | Tech lead / Reviewer | `cc-lead` |
 
-Mỗi lệnh mở Claude Code kèm đúng plugin và bảng quyền của role, đặt tên session theo role. Tắt session là hết hiệu lực, không ảnh hưởng session khác. Tham số thêm được chuyển thẳng cho `claude`, ví dụ `cc-be --resume`.
+Mỗi lệnh mở Claude Code với đúng quyền của vai trò. Tắt session là hết hiệu lực, không ảnh hưởng người khác. Bạn có thể thêm tham số cho `claude`, ví dụ `cc-be --resume`.
 
-Cách khác: trong Claude Code, `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-backend@guardrails-crew`.
+Cách khác: trong Claude Code gõ `/plugin marketplace add <org>/guardrails-crew`, rồi `/plugin install role-backend@guardrails-crew`.
 
-**Trong session:**
+### Khi đang làm việc
 
-- Gõ `/` chỉ thấy skill của role bạn (gọi dạng `/role-backend:new-endpoint`) và `/verify`.
-- Gõ `/hooks` để xem hook đang chạy, `/permissions` để xem quyền hiệu lực.
-- Chỉ được ghi trong vùng scope của role (bảng ở [hướng dẫn từng role](role-guides/README.md)). Ngoài scope chỉ được đọc hoặc bị cấm hẳn.
-- Trước khi commit, chạy `/verify`; cổng `verify-before-commit` sẽ chạy lại toàn bộ kiểm tra và chặn commit chưa đạt.
-- Việc cần người quyết (cần đọc file nhạy cảm, yêu cầu mơ hồ, xoá dữ liệu, cần sửa ngoài scope): ghi vào `QUESTIONS.md` gồm cần gì, cho việc nào, vì sao. Không dán secret vào prompt: hook sẽ chặn prompt chứa API key, token, mật khẩu.
-- Cần cấu hình thì đọc `.env.example`, không đọc `.env`. Test chạy bằng giá trị giả.
+- Gõ `/` để xem các việc có sẵn của vai trò bạn (ví dụ `/role-backend:new-endpoint`) và `/verify`.
+- Gõ `/hooks` xem các bước kiểm tra tự động đang chạy; `/permissions` xem quyền hiện có.
+- AI chỉ **ghi** được trong vùng của vai trò. Ngoài vùng đó chỉ được đọc hoặc bị cấm. Xem vùng của từng vai trò ở [hướng dẫn vai trò](role-guides/README.md).
+- Trước khi commit, chạy `/verify`. Cổng kiểm tra trước commit sẽ chạy lại và chặn nếu chưa đạt.
+- Việc cần người quyết (cần đọc file bí mật, yêu cầu chưa rõ, muốn xoá dữ liệu, cần sửa ngoài vùng): AI ghi vào `QUESTIONS.md` (cần gì, cho việc nào, vì sao) rồi làm việc khác.
+- Đừng dán secret vào prompt: prompt chứa API key, token hay mật khẩu bị chặn.
+- Cần biết cấu hình thì đọc `.env.example`, không đọc `.env`. Test chạy bằng giá trị giả.
 
 ## Chạy agent tự động
 
-Agent tự lấy việc trong `TASKS.md`, tự sửa, tự commit và mở Pull Request. Chạy trên máy hoặc container dành riêng (không phải laptop cá nhân), bằng user không phải root, sau khi đã cài gói quản trị.
+Agent tự lấy việc trong `TASKS.md`, làm, commit và mở Pull Request. Chỉ chạy trên máy hoặc container dành riêng (không phải laptop cá nhân), bằng user không phải root, sau khi đã cài gói quản trị.
 
-1. Leader viết việc vào `TASKS.md` (mỗi việc một dòng `- [ ] ...`). Việc mơ hồ hoặc rủi ro cao (xoá dữ liệu, đổi hạ tầng) không giao cho agent.
+1. Leader ghi việc vào `TASKS.md`, mỗi việc một dòng `- [ ] ...`. Việc mơ hồ hoặc rủi ro cao (xoá dữ liệu, đổi hạ tầng) không giao cho agent.
 2. Mở session tự động:
 
    ```bash
-   cc-auto            # chỉ lớp chung
-   cc-auto backend    # kèm role backend
+   cc-auto            # chỉ lớp bảo vệ chung
+   cc-auto backend    # kèm vai trò backend
    ```
 
-   `cc-auto` chạy `doctor` trước (không đạt thì không chạy), bật `GUARDRAILS_AUTO=1`, tạo worktree mới `auto-<ngày-giờ>`, bật chế độ quyền "auto" và đặt tên session. Không dùng chế độ bỏ qua toàn bộ quyền.
+   `cc-auto` chạy `doctor` trước (không đạt thì không chạy), tạo worktree mới `auto-<ngày-giờ>` và bật chế độ quyền "auto".
 3. Giao việc: *"Làm lần lượt các việc trong TASKS.md theo quy trình trong CLAUDE.md"*.
 
-Vòng làm việc của agent:
+Mỗi vòng agent làm như sau:
 
 1. Lấy việc `- [ ]` đầu tiên trong `TASKS.md`.
-2. Code trên nhánh `agent/<tên-việc>`; hook lint chạy sau mỗi lần sửa.
+2. Code trên nhánh `agent/<tên-việc>`; lint chạy sau mỗi lần sửa.
 3. Chạy `/verify`, còn lỗi thì sửa tiếp.
-4. `git add` đúng file rồi `git commit`; hook `verify-before-commit` kiểm tra lại, chưa đạt thì chặn và trả lỗi.
-5. Đánh dấu `- [x]`, push lên nhánh `agent/*`, mở Pull Request. Không merge, không push lên main.
-6. Hook `continue-backlog` thấy còn việc (hoặc còn thay đổi chưa commit) thì không cho dừng.
+4. Commit; cổng kiểm tra chạy lại, chưa đạt thì chặn và trả lỗi.
+5. Đánh dấu `- [x]`, push lên nhánh `agent/*`, mở Pull Request. **Không merge, không push lên `main`.**
+6. Còn việc hoặc còn thay đổi chưa commit thì không cho dừng.
 
-Agent dừng khi: hết việc; có file `STOP_AGENT` ở gốc worktree; bị chặn liên tiếp quá ngưỡng (mặc định 5 lần); có sự cố (cố đụng vào hook hoặc cấu hình); bộ hook sai dấu vân tay. Claude Code tự ngắt nếu bị giữ lại 8 lần liên tiếp mà không làm thao tác nào. Dừng chủ động: tạo file `STOP_AGENT` hoặc bấm Esc. Gói claude.ai có thể tự chờ và làm tiếp khi hạn mức reset nếu máy còn thức; nếu trả tiền theo API thì đặt trần chi phí cho mỗi lần chạy.
+Agent **dừng** khi: hết việc; có file `STOP_AGENT` ở gốc worktree; bị chặn liên tiếp quá ngưỡng (mặc định 5 lần); có sự cố (cố đụng vào hook hay cấu hình); bộ hook sai dấu vân tay. Muốn dừng chủ động: tạo file `STOP_AGENT` hoặc bấm Esc. Nếu trả tiền theo API, nên đặt trần chi phí cho mỗi lần chạy.
 
-## Việc của leader hằng ngày
+## Leader: việc hằng ngày
 
-| Việc | Cách làm | Tần suất |
+| Việc | Làm gì | Khi nào |
 | --- | --- | --- |
 | Giao việc | Duyệt `TASKS.md` trước khi agent chạy | Hằng ngày |
-| Xử lý hàng đợi câu hỏi | Đọc `QUESTIONS.md`: cung cấp giá trị giả hoặc đã làm sạch, tự làm phần đó, hoặc huỷ việc. Không mở quyền đọc secret cho agent | Hằng ngày |
+| Trả lời câu hỏi | Đọc `QUESTIONS.md`: đưa giá trị giả, tự làm phần đó, hoặc huỷ việc. Không mở quyền đọc secret cho agent | Hằng ngày |
 | Review và merge | Review Pull Request của agent; chỉ leader hoặc người được giao mới merge | Hằng ngày |
-| Giám sát | Đọc `.claude/crew-state/audit.jsonl` (mọi lệnh và file Claude đã đụng tới, các lần bị chặn); chú ý lần cố đọc file nhạy cảm, bị chặn nhiều, chi phí tăng | Hằng tuần |
-| Quản lý cấu hình | Mọi thay đổi quyền, hook, role đi qua Pull Request leader duyệt (CODEOWNERS) | Khi có thay đổi |
-| Danh tính và secret | Tài khoản bot GitHub riêng với token quyền tối thiểu (chỉ push nhánh `agent/*`, hết hạn ngắn); secret để trong secret manager | Hằng tháng |
+| Giám sát | Đọc `.claude/crew-state/audit.jsonl` (mọi lệnh và file AI đã đụng tới, các lần bị chặn). Chú ý lần cố đọc file bí mật, bị chặn nhiều, chi phí tăng | Hằng tuần |
+| Quản lý cấu hình | Mọi thay đổi quyền, hook, vai trò đi qua Pull Request leader duyệt | Khi có thay đổi |
+| Tài khoản và secret | Dùng tài khoản bot GitHub riêng, quyền tối thiểu (chỉ push `agent/*`, hết hạn ngắn). Secret để trong secret manager | Hằng tháng |
 
-Thông báo cho leader: mọi sự kiện (câu hỏi mới, agent dừng, sự cố, lệch dấu vân tay) được ghi vào `.claude/crew-state/notifications.log`. Đặt `GUARDRAILS_NOTIFY_WEBHOOK` (URL https của Slack incoming webhook) để gửi thêm lên Slack.
+Thông báo cho leader (câu hỏi mới, agent dừng, sự cố) được ghi vào `.claude/crew-state/notifications.log`. Đặt biến `GUARDRAILS_NOTIFY_WEBHOOK` (URL Slack incoming webhook, https) để gửi thêm lên Slack.
 
 [← Về README](../README.md)

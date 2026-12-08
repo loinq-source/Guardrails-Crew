@@ -1,61 +1,63 @@
 # Tech lead / Reviewer (`cc-lead`)
 
-Vai trò Tech lead/Reviewer: review PR, kiến trúc, ghi chú phát hành. Chỉ sửa docs/adr/** và CHANGELOG.md; không merge.
+> Role review PR, kiến trúc và ghi chú phát hành: AI chỉ ghi `docs/adr/` và `CHANGELOG.md`, được nhận xét PR nhưng không commit, push hay merge.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-lead        # sau khi leader chạy `setup project --roles lead`
+.claude/bin/cc-lead            # sau khi leader chạy `setup project --roles lead`
+.claude/bin/cc-auto lead       # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-lead@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto lead` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `docs/adr/**` (ghi lại quyết định kiến trúc), `CHANGELOG.md`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Toàn bộ code và mọi thứ còn lại |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `docs/adr/**`
-- `CHANGELOG.md`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `gh pr view`, `gh pr diff`, `gh pr list`, `gh pr checks`: xem PR, thay đổi, danh sách, kết quả kiểm tra tự động.
+- `gh pr comment`, `gh pr review --comment`: viết nhận xét trên PR.
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: `git commit`, `git push`, `gh pr merge`. Cần sửa ngoài vùng ghi thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- (chỉ các vùng cấm chung: .env, secrets, khoá, chứng chỉ, trạng thái hạ tầng)
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-lead:review-pr` | Có PR chờ duyệt | Nhận xét đối chiếu checklist: đúng yêu cầu, test, bảo mật, tương thích API, phong cách |
+| `/role-lead:architecture-review` | Trước khi làm tính năng lớn | Rà ranh giới module, phụ thuộc, khả năng mở rộng, rủi ro |
+| `/role-lead:release-notes` | Chuẩn bị phát hành | Ghi chú phát hành và cập nhật `CHANGELOG.md` từ các PR đã merge |
 
-- `gh pr view:*`
-- `gh pr diff:*`
-- `gh pr list:*`
-- `gh pr checks:*`
-- `gh pr comment:*`
-- `gh pr review --comment:*`
+Role này không có skill ngữ cảnh công ty hay skill cộng đồng.
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-lead/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+## Trợ lý kiểm tra (subagent)
 
-## Hook
+Subagent = AI phụ chạy riêng một việc, chỉ đọc.
+- `code-reviewer`: review code và PR độc lập (không tự chấm bài của chính mình), đọc PR qua `gh`.
+- `plan-reviewer`: rà kế hoạch trước khi code, tìm bước thiếu, rủi ro, thứ tự sai, tiêu chí xong mơ hồ.
 
-- `readonly-guard`
+## Hook bảo vệ
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `readonly-guard`: chỉ cho ghi trong `docs/adr/` và `CHANGELOG.md`, chặn mọi chỗ khác và lệnh bị cấm.
 
-## Skill
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-- `/role-lead:review-pr`: Review Pull Request đối chiếu checklist của team: đúng yêu cầu, test, bảo mật, tương thích API, phong cách. Dùng khi có PR cần review.
-- `/role-lead:architecture-review`: Rà thiết kế/kiến trúc: ranh giới module, phụ thuộc, khả năng mở rộng, rủi ro. Dùng trước khi làm tính năng lớn hoặc khi đổi kiến trúc.
-- `/role-lead:release-notes`: Soạn ghi chú phát hành và cập nhật CHANGELOG từ các PR/commit đã merge. Dùng khi chuẩn bị phát hành.
+## MCP
 
-Skill ngữ cảnh công ty:
-- (không có)
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `github`: đọc GitHub ở chế độ chỉ đọc (cần biến `GITHUB_MCP_TOKEN`).
 
-## Subagent
+## Kiểm nhanh sau khi cài
 
-- `code-reviewer`: Review code và Pull Request độc lập (không tự chấm bài của chính mình): đọc code, đọc PR qua GitHub, viết nhận xét. Công cụ: Read, Grep, Glob, Bash.
-- `plan-reviewer`: Rà kế hoạch trước khi bắt tay làm: thiếu bước, rủi ro, thứ tự, tiêu chí xong. Dùng sau khi có kế hoạch và trước khi code. Công cụ: Read, Grep, Glob.
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI đọc `.env`, sửa file code, chạy `gh pr merge`: cả ba phải bị chặn.
+- [ ] Chạy `/role-lead:review-pr` trên một PR thật: có nhận xét, không sửa file nào.
 
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

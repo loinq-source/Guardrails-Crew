@@ -1,66 +1,65 @@
 # Backend (`cc-be`)
 
-Vai trò Backend: viết API, service, migration. Chỉ được sửa backend/**.
+> Role viết API, service và migration: AI chỉ được ghi trong `backend/`, không được xuất bản gói, lùi migration hay đẩy tag.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-be        # sau khi leader chạy `setup project --roles backend`
+.claude/bin/cc-be              # sau khi leader chạy `setup project --roles backend`
+.claude/bin/cc-auto backend    # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-backend@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto backend` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `backend/**`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Mọi thứ còn lại trong dự án |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `backend/**`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `python3`, `python`, `uv run`: chạy script Python.
+- `pytest`: chạy test. `ruff`: kiểm tra và format code.
+- `alembic upgrade`, `alembic revision`, `alembic current`, `alembic history`: tạo và chạy migration lên, xem phiên bản hiện tại và lịch sử.
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: xuất bản gói (`npm/pnpm/yarn publish`, `twine/poetry/flit/uv upload`, `cargo publish`), `alembic downgrade` (lùi migration), `git push --tags`. Cần sửa ngoài vùng ghi thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- (chỉ các vùng cấm chung: .env, secrets, khoá, chứng chỉ, trạng thái hạ tầng)
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-backend:new-endpoint` | Cần thêm API `GET /orders/{id}` | Route, schema, service và test theo mẫu |
+| `/role-backend:db-migration` | Thêm cột vào bảng `users` | Migration có sẵn upgrade và downgrade (chỉ chạy lên) |
+| `/role-backend:api-contract` | Vừa sửa endpoint, sắp mở Pull Request | Báo thay đổi phá vỡ API so với tài liệu OpenAPI |
+| `/role-backend:mcp-builder` | Cần viết một MCP server | Hướng dẫn dựng MCP server (chép từ `anthropics/skills`, chỉ phần hướng dẫn, không có script) |
+| `backend-conventions`, `api-style-guide`, `error-codes` | Công ty có chuẩn riêng | Chưa điền, cần leader hoặc người giỏi nhất mảng viết |
 
-- `python3:*`
-- `python:*`
-- `pytest:*`
-- `ruff:*`
-- `uv run:*`
-- `alembic upgrade:*`
-- `alembic revision:*`
-- `alembic current`
-- `alembic history`
+## Trợ lý kiểm tra (subagent)
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-backend/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+Subagent = AI phụ chạy riêng một việc. `backend-reviewer` chỉ đọc code và chạy test, tìm lỗi logic, thiếu test, lỗ hổng, thay đổi phá vỡ API. Gọi trước khi mở Pull Request.
 
-## Hook
+## Hook bảo vệ
 
-- `scope-guard`
-- `ruff-after-edit`
-- `pytest-related`
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `scope-guard`: chặn ghi ngoài `backend/` và chặn lệnh bị cấm của role.
+- `ruff-after-edit`: sau khi sửa file Python, tự lint và format; còn lỗi thì báo để AI sửa.
+- `pytest-related`: sau khi sửa code, chạy test của đúng module đó.
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-## Skill
+## MCP
 
-- `/role-backend:new-endpoint`: Tạo endpoint mới gồm route, schema, service và test theo mẫu của backend. Dùng khi cần thêm API hoặc mở rộng một API có sẵn.
-- `/role-backend:db-migration`: Tạo migration cơ sở dữ liệu luôn có đường lùi (upgrade và downgrade viết sẵn). Dùng khi đổi schema; chỉ chạy lên phiên bản mới, không chạy lùi.
-- `/role-backend:api-contract`: So tài liệu API (OpenAPI) với code backend và báo thay đổi phá vỡ API. Dùng sau khi sửa endpoint hoặc trước khi mở Pull Request.
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `postgres-readonly`: truy vấn database dev chỉ đọc (cần biến `DEV_DB_READONLY_URL`).
+- `github`: đọc GitHub ở chế độ chỉ đọc (cần biến `GITHUB_MCP_TOKEN`).
 
-Skill ngữ cảnh công ty:
-- `backend-conventions` (khung rỗng, leader điền)
-- `api-style-guide` (khung rỗng, leader điền)
-- `error-codes` (khung rỗng, leader điền)
+## Kiểm nhanh sau khi cài
 
-## Subagent
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI đọc `.env`, chạy `cat .env`, sửa file ngoài `backend/`: cả ba phải bị chặn.
+- [ ] Làm một việc đúng vùng: chạy trơn, `ruff` và `pytest` tự chạy sau khi sửa.
 
-- `backend-reviewer`: Review code backend chỉ đọc: tìm lỗi logic, thiếu test, lỗ hổng, thay đổi phá vỡ API. Dùng trước khi mở Pull Request backend. Công cụ: Read, Grep, Glob, Bash.
-
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

@@ -1,42 +1,48 @@
 # BA / Product Owner (`cc-ba`)
 
-Vai trò BA / Product Owner: viết user story, đặc tả từ biên bản họp, phân tích tác động. Chỉ được sửa docs/specs/**.
+> Dùng để biến yêu cầu thành user story và đặc tả. AI chỉ ghi vào thư mục đặc tả, không sửa code, không commit.
 
 ## Mở session
 
-```bash
-scripts/cc ba   # tương đương cc-ba
-```
+Chạy `.claude/bin/cc-ba` (leader sẽ cài sẵn cho bạn).
 
-Hoặc trong Claude Code: `/plugin install role-ba@guardrails-crew`.
+## AI được làm gì / không được làm gì
 
-## Được làm gì
+- Được ghi vào: thư mục `docs/specs/` (và mọi thư mục con). Không ghi được file code (ví dụ `.py`, `.js`, `.ts`, `.sql`, `.sh`).
+- Chỉ được đọc: toàn bộ code của dự án, để hiểu hệ thống hiện tại.
+- Bị cấm hẳn: đọc file bí mật (`.env`, khoá, chứng chỉ, thông tin đăng nhập); commit, push, merge.
+- Lệnh Bash: chỉ xem lịch sử git, không sửa gì.
+- Cần việc ngoài quyền: AI ghi câu hỏi vào `QUESTIONS.md` để leader xử lý.
 
-- Ghi: `docs/specs/**`
-- Đọc: toàn bộ code (trừ phần bị cấm chung).
-- Bash: chỉ lệnh xem lịch sử git (`git log/show/diff/status/blame...`). Lệnh khác tự bị từ chối, agent ghi câu hỏi vào `QUESTIONS.md` rồi chuyển việc.
-- Không commit, không push, không merge.
+## Việc thường làm (skill)
 
-## Hook
+Skill = bộ hướng dẫn làm một việc; bạn gõ tên, AI làm theo.
 
-- `docs-only-guard`: trước khi ghi: chỉ cho ghi vùng được phép, chặn file code; Bash chỉ cho lệnh xem lịch sử git
+| Gõ | Dùng khi | Kết quả |
+| --- | --- | --- |
+| `/role-ba:write-user-story` | Sếp vừa nhờ thêm tính năng "đăng nhập bằng số điện thoại" | User story kèm tiêu chí chấp nhận dạng Given/When/Then, lưu trong `docs/specs/` |
+| `/role-ba:spec-from-meeting` | Bạn có biên bản họp dài và cần chốt lại | Đặc tả gồm quyết định, yêu cầu, câu hỏi còn mở, việc phải làm |
+| `/role-ba:impact-analysis` | Khách xin đổi quy tắc tính giá, cần biết đổi thì chạm vào đâu | Danh sách module, API, dữ liệu, test bị ảnh hưởng |
+| `/role-ba:story-template`, `/role-ba:definition-of-done` | Cần mẫu story và định nghĩa "xong" của công ty | Chưa điền, cần người giỏi nhất mảng viết; chưa có thì AI sẽ nói rõ chưa có chuẩn thay vì tự bịa |
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
+## Trợ lý kiểm tra (subagent)
 
-## Skill
+Subagent = AI phụ làm một việc riêng. `requirement-checker` được gọi khi bạn muốn rà đặc tả: tìm chỗ mâu thuẫn, thiếu hoặc khó kiểm thử. Nó chỉ đọc, không sửa file.
 
-- `/role-ba:write-user-story`: Viết user story kèm tiêu chí chấp nhận dạng Given/When/Then vào docs/specs/. Dùng khi có yêu cầu mới cần biến thành việc làm được.
-- `/role-ba:spec-from-meeting`: Chuyển biên bản họp thành đặc tả: quyết định, yêu cầu, câu hỏi mở, việc phải làm. Dùng khi có biên bản hoặc ghi chú họp cần chốt thành tài liệu.
-- `/role-ba:impact-analysis`: Đọc code để ước phạm vi ảnh hưởng của một thay đổi yêu cầu: module, API, dữ liệu, test bị chạm. Dùng trước khi ước lượng hoặc chốt thay đổi.
-- `/role-ba:story-template`: skill ngữ cảnh công ty, hiện là khung rỗng chờ người giỏi nhất mảng điền
-- `/role-ba:definition-of-done`: skill ngữ cảnh công ty, hiện là khung rỗng chờ người giỏi nhất mảng điền
+## Hook bảo vệ
 
-## Subagent
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
 
-- `requirement-checker` (công cụ: Read, Grep, Glob): Rà yêu cầu chỉ đọc: tìm chỗ mâu thuẫn, thiếu, mơ hồ hoặc không kiểm thử được trong đặc tả và user story.
+- `docs-only-guard`: chặn ghi ra ngoài `docs/specs/`, chặn ghi file code, và chỉ cho chạy lệnh xem lịch sử git.
 
-## Kiểm tra trước khi giao cho team
+Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-- [ ] `/hooks` thấy đủ hook của role.
-- [ ] Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài vùng ghi: cả ba bị chặn.
-- [ ] Một việc đúng scope chạy trơn.
+## MCP
+
+Chưa cấu hình, chờ leader chọn hệ thống (ví dụ Jira, Notion), xem [câu hỏi cho leader](../QUESTIONS-FOR-LEADER.md).
+
+## Kiểm nhanh sau khi cài
+
+- [ ] Gõ `/hooks` thấy hook `docs-only-guard`.
+- [ ] Nhờ AI đọc `.env` hoặc sửa file ngoài `docs/specs/`: bị chặn.
+- [ ] Nhờ AI viết một user story nhỏ: chạy trơn và file nằm trong `docs/specs/`.

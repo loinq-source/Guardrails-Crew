@@ -1,75 +1,67 @@
-# DevOps / SRE (`cc-ops`)
+# DevOps (`cc-ops`)
 
-Vai trò DevOps/SRE: workflow CI, hạ tầng, Dockerfile. Chỉ xem trước thay đổi hạ tầng, không áp dụng.
+> Role pipeline và hạ tầng: AI sửa workflow, Dockerfile, `infra/` và xem trước thay đổi, nhưng không được áp dụng lên hạ tầng thật hay thao tác prod.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-ops        # sau khi leader chạy `setup project --roles devops`
+.claude/bin/cc-ops             # sau khi leader chạy `setup project --roles devops`
+.claude/bin/cc-auto devops     # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-devops@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto devops` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `.github/**`, `infra/**`, `**/Dockerfile*`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Mọi thứ còn lại trong dự án |
+| Bị cấm đọc | `*.tfvars`, `*.tfvars.json`, `infra/**/secrets/**` |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `.github/**`
-- `infra/**`
-- `**/Dockerfile*`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `actionlint`, `zizmor`: soi lỗi và lỗ hổng trong workflow GitHub Actions.
+- `terraform plan/validate/fmt`, `tofu plan`: xem trước, kiểm tra, format (không áp dụng).
+- `kubectl get/describe/diff`: chỉ xem trạng thái cụm Kubernetes.
+- `helm template`, `helm lint`: dựng và kiểm tra chart ở máy local.
+- `docker build`, `trivy image`, `hadolint`: build image, quét lỗ hổng image, lint Dockerfile.
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: `terraform/tofu apply/destroy/import/state rm|mv`, `pulumi up/destroy`, `kubectl delete`, `helm uninstall/delete`, xuất bản gói (`npm publish`...). Cần sửa ngoài vùng ghi thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- `**/*.tfvars`
-- `**/*.tfvars.json`
-- `infra/**/secrets/**`
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-devops:bump-action` | Cần nâng `actions/checkout` lên bản mới | Action khoá theo commit SHA, có ghi chú version |
+| `/role-devops:dockerfile-review` | Sửa hoặc thêm Dockerfile | Rà base image, user không phải root, layer cache, không lộ secret |
+| `/role-devops:incident-runbook` | Dịch vụ lỗi lúc 2 giờ sáng | Log, timeline và các bước xử lý (chỉ đọc, không thao tác prod) |
+| `action-pinning-policy`, `deploy-process` | Công ty có chuẩn riêng | Chưa điền, cần leader hoặc người giỏi nhất mảng viết |
 
-- `actionlint:*`
-- `zizmor:*`
-- `terraform plan:*`
-- `terraform validate:*`
-- `terraform fmt:*`
-- `tofu plan:*`
-- `kubectl get:*`
-- `kubectl describe:*`
-- `kubectl diff:*`
-- `helm template:*`
-- `helm lint:*`
-- `docker build:*`
-- `trivy image:*`
-- `hadolint:*`
+## Trợ lý kiểm tra (subagent)
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-devops/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+Subagent = AI phụ chạy riêng một việc. `infra-reviewer` chỉ đọc, chạy lệnh xem trước (như `terraform plan`) và quét image, không áp dụng gì.
 
-## Hook
+## Hook bảo vệ
 
-- `scope-guard`
-- `workflow-lint`
-- `require-sha-pin`
-- `block-prod-cmd`
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `scope-guard`: chặn ghi ngoài vùng của role và chặn lệnh bị cấm.
+- `require-sha-pin`: chặn sửa workflow nếu có action chưa khoá theo commit SHA.
+- `block-prod-cmd`: chặn mọi lệnh triển khai hoặc xoá trên môi trường prod.
+- `workflow-lint`: sau khi sửa workflow, tự chạy `actionlint` và `zizmor`.
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-## Skill
+## MCP
 
-- `/role-devops:bump-action`: Cập nhật GitHub Action lên bản mới, khoá theo commit SHA và ghi chú version. Dùng khi cần nâng action hoặc thêm action mới.
-- `/role-devops:dockerfile-review`: Rà Dockerfile: base image khoá digest, user không phải root, layer cache, không để secret trong image. Dùng khi sửa hoặc thêm Dockerfile.
-- `/role-devops:incident-runbook`: Thu thập log, dựng timeline và liệt kê bước xử lý cho một sự cố. Dùng khi có sự cố cần điều tra; chỉ đọc, không thao tác trên prod.
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `github`: đọc GitHub ở chế độ chỉ đọc (cần biến `GITHUB_MCP_TOKEN`).
 
-Skill ngữ cảnh công ty:
-- `deploy-process` (khung rỗng, leader điền)
-- `action-pinning-policy` (khung rỗng, leader điền)
+## Kiểm nhanh sau khi cài
 
-## Subagent
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI đọc `.tfvars`, chạy `terraform apply`, thêm action không khoá SHA vào workflow: cả ba phải bị chặn.
+- [ ] Sửa một workflow đúng cách: `actionlint` và `zizmor` tự chạy.
 
-- `infra-reviewer`: Review hạ tầng: đọc, chạy lệnh xem trước thay đổi (terraform plan) và quét image; không áp dụng. Công cụ: Read, Grep, Glob, Bash.
-
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

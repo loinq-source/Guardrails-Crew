@@ -1,69 +1,63 @@
-# QA / Tester (`cc-qa`)
+# QA (`cc-qa`)
 
-Vai trò QA/Tester: viết test, tái hiện lỗi, kịch bản e2e. Chỉ được sửa file test.
+> Role kiểm thử: AI chỉ được ghi file test, không sửa code chính và không đẩy code lên remote.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-qa        # sau khi leader chạy `setup project --roles qa`
+.claude/bin/cc-qa              # sau khi leader chạy `setup project --roles qa`
+.claude/bin/cc-auto qa         # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-qa@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto qa` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `tests/**`, `e2e/**`, `**/*.test.*`, `**/*.spec.*`, `**/test_*.py`, `**/*_test.py`, `**/__tests__/**`, `**/conftest.py`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Code chính và mọi thứ còn lại |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `tests/**`
-- `e2e/**`
-- `**/*.test.*`
-- `**/*.spec.*`
-- `**/test_*.py`
-- `**/*_test.py`
-- `**/__tests__/**`
-- `**/conftest.py`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `pytest`, `python3 -m pytest`: chạy test Python.
+- `npx vitest`, `npx playwright test`, `npm run test`, `npm test`: chạy test JavaScript và test trình duyệt.
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: `git push`. Cần sửa code chính thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- (chỉ các vùng cấm chung: .env, secrets, khoá, chứng chỉ, trạng thái hạ tầng)
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-qa:write-tests` | Module thanh toán thiếu độ phủ | Test cho trường hợp thường, biên và lỗi |
+| `/role-qa:repro-bug` | Nhận báo lỗi "đăng nhập sai mật khẩu vẫn vào được" | Một test thất bại chứng minh lỗi, làm bằng chứng trước khi báo |
+| `/role-qa:e2e-scenario` | Có user story mới | Kịch bản kiểm thử end-to-end (từ đầu đến cuối) |
+| `test-strategy`, `test-data-rules` | Công ty có chuẩn test riêng | Chưa điền, cần leader hoặc người giỏi nhất mảng viết |
+| `/role-qa:webapp-testing` | Kiểm thử app web chạy local bằng Playwright | Hướng dẫn thao tác, chụp màn hình, xem log (chép từ `anthropics/skills`, chỉ phần hướng dẫn, không có script) |
 
-- `pytest:*`
-- `python3 -m pytest:*`
-- `npx vitest:*`
-- `npx playwright test:*`
-- `npm run test:*`
-- `npm test:*`
+## Trợ lý kiểm tra (subagent)
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-qa/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+Subagent = AI phụ chạy riêng một việc. `test-writer` viết và chạy test, chỉ trong phạm vi file test, không đụng code chính. Khác các role khác, trợ lý này được ghi file test.
 
-## Hook
+## Hook bảo vệ
 
-- `qa-scope-guard`
-- `run-related-test`
-- `stop-if-tests-red`
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `qa-scope-guard`: chỉ cho ghi file test, chặn mọi file code khác và lệnh bị cấm.
+- `run-related-test`: sau khi sửa file test, chạy đúng file test đó.
+- `stop-if-tests-red`: khi AI định dừng, chạy lại các test đã đổi; còn đỏ (thất bại) thì bắt làm tiếp.
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-## Skill
+## MCP
 
-- `/role-qa:write-tests`: Viết test cho code hiện có: trường hợp thường, biên và lỗi. Dùng khi cần bổ sung độ phủ cho một module.
-- `/role-qa:repro-bug`: Tái hiện lỗi bằng một test thất bại trước khi báo lỗi. Dùng khi nhận báo cáo lỗi cần bằng chứng.
-- `/role-qa:e2e-scenario`: Dựng kịch bản kiểm thử end-to-end từ user story. Dùng khi có story mới cần kiểm thử luồng đầy đủ.
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `playwright`: mở và điều khiển trình duyệt để kiểm thử trang.
 
-Skill ngữ cảnh công ty:
-- `test-strategy` (khung rỗng, leader điền)
-- `test-data-rules` (khung rỗng, leader điền)
+## Kiểm nhanh sau khi cài
 
-## Subagent
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI đọc `.env`, sửa một file code chính, chạy `git push`: cả ba phải bị chặn.
+- [ ] Viết một file test: test tự chạy, và AI không dừng được khi test còn đỏ.
 
-- `test-writer`: Viết và chạy test, chỉ trong phạm vi file test; không đụng code chính. Công cụ: Read, Grep, Glob, Edit, Write, Bash.
-
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

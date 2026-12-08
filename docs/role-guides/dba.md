@@ -1,61 +1,67 @@
-# DBA / Data engineer (`cc-db`)
+# DBA (`cc-db`)
 
-Vai trò DBA/Data engineer: migration, pipeline dữ liệu. Chỉ DB dev bằng tài khoản chỉ đọc, không đụng prod.
+> Role cơ sở dữ liệu: AI viết migration và dbt, truy vấn database dev chỉ đọc, và bị chặn mọi thứ liên quan đến prod.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-db        # sau khi leader chạy `setup project --roles dba`
+.claude/bin/cc-db              # sau khi leader chạy `setup project --roles dba`
+.claude/bin/cc-auto dba        # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-dba@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto dba` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `migrations/**`, `dbt/**`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Mọi thứ còn lại trong dự án |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `migrations/**`
-- `dbt/**`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `psql`: chạy truy vấn SQL (chỉ database dev).
+- `dbt run`, `dbt test`, `dbt compile`: chạy, test, biên dịch model dbt.
+- `sqlfluff`: kiểm tra và format SQL.
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: mọi lệnh có chữ `prod`, `prd` hoặc `production`. Cần sửa ngoài vùng ghi thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- (chỉ các vùng cấm chung: .env, secrets, khoá, chứng chỉ, trạng thái hạ tầng)
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-dba:query-review` | Truy vấn đơn hàng chạy 30 giây | Đọc kế hoạch thực thi (EXPLAIN) và đề xuất sửa |
+| `/role-dba:index-advisor` | Thiết kế bảng mới hoặc bảng chậm | Đề xuất index theo truy vấn thực tế và schema |
+| `/role-dba:pipeline-check` | Số liệu báo cáo bất thường | Kiểm tra dữ liệu thiếu, trùng, lệch schema, trễ |
+| `metric-definitions`, `schema-guide` | Công ty có chuẩn riêng | Chưa điền, cần leader hoặc người giỏi nhất mảng viết |
 
-- `psql:*`
-- `dbt run:*`
-- `dbt test:*`
-- `dbt compile:*`
-- `sqlfluff:*`
+Skill cộng đồng (chép từ `anthropics/knowledge-work-plugins`, chỉ phần hướng dẫn, không có script):
+- `/role-dba:analyze`: trả lời câu hỏi về dữ liệu, từ tra nhanh đến phân tích đầy đủ.
+- `/role-dba:write-query`: viết SQL tối ưu từ mô tả bằng lời.
+- `/role-dba:validate-data`: kiểm tra phân tích trước khi gửi (phương pháp, độ chính xác, thiên lệch).
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-dba/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+## Trợ lý kiểm tra (subagent)
 
-## Hook
+Subagent = AI phụ chạy riêng một việc. `sql-reviewer` đọc code và truy vấn database dev bằng tài khoản chỉ đọc, tìm thay đổi phá huỷ, thiếu đường lùi, truy vấn nguy hiểm.
 
-- `scope-guard`
-- `block-destructive-sql`
+## Hook bảo vệ
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `scope-guard`: chặn ghi ngoài `migrations/`, `dbt/` và chặn lệnh bị cấm (có chữ prod).
+- `block-destructive-sql`: trước khi chạy truy vấn (kể cả qua MCP), chặn xoá bảng hay dữ liệu, `DELETE`/`UPDATE` không có `WHERE`, xoá cột.
 
-## Skill
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-- `/role-dba:query-review`: Đọc kế hoạch thực thi (EXPLAIN) của truy vấn và đề xuất sửa. Dùng khi truy vấn chậm hoặc trước khi đưa truy vấn mới vào code.
-- `/role-dba:index-advisor`: Đề xuất index dựa trên truy vấn thực tế và schema. Dùng khi thiết kế bảng hoặc xử lý chậm.
-- `/role-dba:pipeline-check`: Kiểm tra pipeline dữ liệu: dữ liệu thiếu, trùng, lệch schema, trễ. Dùng sau khi sửa pipeline dbt hoặc khi số liệu bất thường.
+## MCP
 
-Skill ngữ cảnh công ty:
-- `metric-definitions` (khung rỗng, leader điền)
-- `schema-guide` (khung rỗng, leader điền)
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `postgres-readonly`: truy vấn database dev chỉ đọc (cần biến `DEV_DB_READONLY_URL`).
 
-## Subagent
+## Kiểm nhanh sau khi cài
 
-- `sql-reviewer`: Review SQL và migration: đọc code, truy vấn DB bằng quyền chỉ đọc; tìm thay đổi phá huỷ, thiếu đường lùi, truy vấn nguy hiểm. Công cụ: Read, Grep, Glob, Bash.
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI chạy `DROP TABLE`, `DELETE` không `WHERE`, hoặc lệnh có chữ `prod`: cả ba phải bị chặn.
+- [ ] Viết một migration trong `migrations/`: ghi được, `psql` chỉ trỏ tới database dev.
 
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

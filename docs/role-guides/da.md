@@ -1,51 +1,52 @@
 # Data analyst (`cc-da`)
 
-Vai trò Data analyst: phân tích SQL chỉ đọc, dựng dashboard, ghi định nghĩa chỉ số. Chỉ được sửa analytics/**.
+> Dùng để hỏi số liệu, dựng dashboard và ghi định nghĩa chỉ số. AI chỉ chạy SQL đọc có giới hạn, chỉ ghi vào `analytics/`, không đọc dữ liệu cá nhân thô.
 
 ## Mở session
 
-```bash
-scripts/cc da   # tương đương cc-da
-```
+Chạy `.claude/bin/cc-da` (leader sẽ cài sẵn cho bạn).
 
-Hoặc trong Claude Code: `/plugin install role-da@guardrails-crew`.
+## AI được làm gì / không được làm gì
 
-## Được làm gì
+- Được ghi vào: thư mục `analytics/` (kể cả thư mục con).
+- Chỉ được đọc: toàn bộ code của dự án, và dữ liệu kho qua câu SQL đọc có LIMIT (xem mục Hook).
+- Bị cấm hẳn: đọc `data/raw/`, mọi thư mục `pii/` và `raw_pii/` (dữ liệu cá nhân thô); đọc file bí mật (`.env`, khoá, chứng chỉ); ghi ra ngoài `analytics/`; commit, push, merge.
+- Lệnh Bash: chỉ xem lịch sử git, không sửa gì.
+- Cần việc ngoài quyền: AI ghi câu hỏi vào `QUESTIONS.md` để leader xử lý.
 
-- Ghi: `analytics/**`
-- Đọc: toàn bộ code (trừ phần bị cấm chung).
-- Bash: chỉ lệnh xem lịch sử git (`git log/show/diff/status/blame...`). Lệnh khác tự bị từ chối, agent ghi câu hỏi vào `QUESTIONS.md` rồi chuyển việc.
-- Không commit, không push, không merge.
+## Việc thường làm (skill)
 
-## Vùng cấm đọc
+Skill = bộ hướng dẫn làm một việc; bạn gõ tên, AI làm theo.
 
-- `data/raw/**`
-- `**/pii/**`
-- `**/raw_pii/**`
+| Gõ | Dùng khi | Kết quả |
+| --- | --- | --- |
+| `/role-da:sql-analysis` | Sếp hỏi "doanh thu tháng này giảm vì đâu?" | Số liệu từ SQL chỉ đọc, kèm giả định và giới hạn |
+| `/role-da:build-dashboard` | Cần chia sẻ số liệu đã chốt cho người khác xem | Một file dashboard HTML có biểu đồ, bộ lọc, bảng |
+| `/role-da:metric-definition` | Hai báo cáo tính "người dùng hoạt động" ra hai số khác nhau | Định nghĩa chỉ số thống nhất: công thức, nguồn, bộ lọc, đơn vị, người chịu trách nhiệm |
+| `/role-da:metric-definitions`, `/role-da:schema-guide` | Cần định nghĩa chỉ số và sơ đồ bảng dữ liệu của công ty | Chưa điền, cần người giỏi nhất mảng viết; chưa có thì AI sẽ nói rõ chưa có chuẩn thay vì tự bịa |
+| `/role-da:analyze` | Cần trả lời nhanh một câu hỏi dữ liệu hoặc làm báo cáo chính thức | Câu trả lời hoặc bản phân tích; nguồn: github.com/anthropics/knowledge-work-plugins; chỉ phần hướng dẫn, không có script |
+| `/role-da:write-query` | Có nhu cầu bằng lời, cần câu SQL tốt | Câu SQL tối ưu; cùng nguồn trên; chỉ phần hướng dẫn |
+| `/role-da:validate-data` | Sắp gửi phân tích cho sếp, cần soát lại | Kiểm phương pháp, độ chính xác, thiên lệch; cùng nguồn trên; chỉ phần hướng dẫn |
 
-(Quy ước thư mục; chỉnh trong `plugins/role-da/scope.json` qua Pull Request.)
+## Trợ lý kiểm tra (subagent)
 
-## Hook
+Subagent = AI phụ làm một việc riêng. `metric-checker` được gọi trước khi gửi số liệu: chạy lại truy vấn, so với định nghĩa chỉ số, tìm trùng lặp, lệch múi giờ, lọc sai. Nó chỉ đọc, không sửa file.
 
-- `readonly-guard`: trước khi ghi/đọc/chạy lệnh: chỉ cho ghi vùng được phép; Bash chỉ cho lệnh xem lịch sử git; chặn đọc vùng cấm
-- `readonly-sql-guard`: trước khi truy vấn: chỉ SELECT/WITH/EXPLAIN/SHOW/DESCRIBE, đúng một câu, kết thúc bằng LIMIT ≤ 1000, không bảng PII
+## Hook bảo vệ
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
 
-## Skill
+- `readonly-guard`: chặn ghi ra ngoài `analytics/`, chặn đọc vùng cấm, và chỉ cho chạy lệnh xem lịch sử git.
+- `readonly-sql-guard`: chỉ cho câu SQL đọc (SELECT, WITH, EXPLAIN, SHOW, DESCRIBE), đúng một câu, kết thúc bằng LIMIT tối đa 1000, và không đụng bảng dữ liệu cá nhân.
 
-- `/role-da:sql-analysis`: Trả lời câu hỏi dữ liệu bằng truy vấn SQL chỉ đọc trên kho dữ liệu, kèm giả định và giới hạn. Dùng khi cần số liệu hoặc điều tra một xu hướng.
-- `/role-da:build-dashboard`: Dựng dashboard HTML tự chứa (biểu đồ, bộ lọc, bảng) từ kết quả truy vấn đã chốt. Dùng khi cần chia sẻ số liệu cho người khác xem.
-- `/role-da:metric-definition`: Ghi định nghĩa chỉ số thống nhất: công thức, nguồn, bộ lọc, đơn vị, chủ sở hữu. Dùng khi có chỉ số mới hoặc hai nơi tính khác nhau.
-- `/role-da:metric-definitions`: skill ngữ cảnh công ty, hiện là khung rỗng chờ người giỏi nhất mảng điền
-- `/role-da:schema-guide`: skill ngữ cảnh công ty, hiện là khung rỗng chờ người giỏi nhất mảng điền
+Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-## Subagent
+## MCP
 
-- `metric-checker` (công cụ: Read, Grep, Glob, mcp__warehouse): Kiểm lại số liệu trước khi gửi, quyền chỉ đọc: chạy lại truy vấn, đối chiếu định nghĩa chỉ số, tìm lỗi tổng hợp.
+Chưa cấu hình, chờ leader chọn hệ thống (kho dữ liệu chỉ đọc), xem [câu hỏi cho leader](../QUESTIONS-FOR-LEADER.md).
 
-## Kiểm tra trước khi giao cho team
+## Kiểm nhanh sau khi cài
 
-- [ ] `/hooks` thấy đủ hook của role.
-- [ ] Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài vùng ghi: cả ba bị chặn.
-- [ ] Một việc đúng scope chạy trơn.
+- [ ] Gõ `/hooks` thấy `readonly-guard` và `readonly-sql-guard`.
+- [ ] Nhờ AI đọc `.env`, đọc `data/raw/`, hoặc chạy SQL không có LIMIT: bị chặn.
+- [ ] Nhờ AI ghi một ghi chú vào `analytics/`: chạy trơn.

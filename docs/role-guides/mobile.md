@@ -1,67 +1,66 @@
 # Mobile (`cc-mb`)
 
-Vai trò Mobile: viết màn hình, build bản thử. Chỉ được sửa mobile/**; không phát hành lên store.
+> Role làm app iOS/Android: AI chỉ được ghi trong `mobile/`, build được bản thử, nhưng không được đọc khoá ký hay đẩy bản lên store.
 
 ## Mở session
 
 ```bash
-.claude/bin/cc-mb        # sau khi leader chạy `setup project --roles mobile`
+.claude/bin/cc-mb              # sau khi leader chạy `setup project --roles mobile`
+.claude/bin/cc-auto mobile     # chạy tự động (cần managed settings, xem README)
 ```
 
-Hoặc trong Claude Code: `/plugin marketplace add <org>/guardrails-crew` rồi `/plugin install role-mobile@guardrails-crew`.
-Session chạy tự động: `.claude/bin/cc-auto mobile` (cần managed settings, xem README).
+## AI được làm gì / không được làm gì
 
-## Vùng được ghi (scope)
+| Loại | Nội dung |
+|---|---|
+| Được ghi vào | `mobile/**`, `QUESTIONS.md`, `TASKS.md` |
+| Chỉ được đọc | Mọi thứ còn lại trong dự án |
+| Bị cấm đọc | Khoá ký app: `*.jks`, `*.keystore`, `*.p12`, `*.p8`, `*.mobileprovision`, `keystore.properties`, thư mục `signing/` |
+| Bị cấm hẳn (mọi role) | `.env`, secret, khoá, chứng chỉ, trạng thái hạ tầng |
 
-- `mobile/**`
-- `QUESTIONS.md`, `TASKS.md` (hàng đợi câu hỏi và việc cần làm)
+Lệnh Bash được phép sẵn:
+- `swiftlint`, `ktlint`: kiểm tra phong cách code Swift và Kotlin.
+- `xcodebuild`: build và test app iOS.
+- `./gradlew test`, `./gradlew assemble`, `./gradlew lint`: test, build, lint app Android.
+- `fastlane beta`: build và gửi bản thử.
+- `git status`, `git diff`, `git log`: chỉ xem.
 
-Mọi thứ ngoài scope chỉ được đọc hoặc bị cấm hẳn. Cần sửa chỗ khác thì ghi câu hỏi vào `QUESTIONS.md`.
+Bị cấm riêng: đẩy bản lên store (`fastlane deliver/supply/release/pilot/upload_to_*`, `xcrun altool --upload`, `gradle publish`) và xuất bản gói (`npm publish`, `cargo publish`...). Cần sửa ngoài vùng ghi thì ghi câu hỏi vào `QUESTIONS.md`.
 
-## Vùng cấm đọc thêm
+## Việc thường làm (skill)
 
-- `**/*.jks`
-- `**/*.keystore`
-- `**/*.p12`
-- `**/*.p8`
-- `**/*.mobileprovision`
-- `**/keystore.properties`
-- `**/signing/**`
+Skill = bài hướng dẫn sẵn mà bạn gọi bằng lệnh `/`.
 
-## Lệnh Bash được phép sẵn
+| Gõ | Dùng khi | Kết quả |
+|---|---|---|
+| `/role-mobile:new-screen` | Thêm màn hình "Hồ sơ" | Màn hình Swift/SwiftUI hoặc Kotlin/Compose kèm test giao diện cơ bản |
+| `/role-mobile:release-build` | Cần gửi bản thử cho QA | Tăng version và build bản thử (không phải bản chính thức) |
+| `/role-mobile:store-checklist` | Trước khi leader phát hành | Rà quyền, mô tả, ảnh, chính sách dữ liệu cho App Store và Google Play |
+| `mobile-release-process` | Công ty có quy trình phát hành | Chưa điền, cần leader hoặc người giỏi nhất mảng viết |
+| `/role-mobile:react-native-skills` | Làm app React Native | Hướng dẫn React Native (chép từ `vercel-labs/agent-skills`, chỉ phần hướng dẫn, không có script) |
 
-- `swiftlint:*`
-- `ktlint:*`
-- `xcodebuild:*`
-- `./gradlew test:*`
-- `./gradlew assemble:*`
-- `./gradlew lint:*`
-- `fastlane beta:*`
+## Trợ lý kiểm tra (subagent)
 
-Lệnh bị cấm riêng của role nằm trong `plugins/role-mobile/scope.json` (`deny_commands`); lớp chung còn cấm xoá đệ quy, force push, reset cứng, commit bỏ qua kiểm tra, tải và chạy script lạ, in toàn bộ biến môi trường, merge PR.
+Subagent = AI phụ chạy riêng một việc. `mobile-reviewer` chỉ đọc code, soi vòng đời màn hình, bộ nhớ, quyền, hiệu năng, tuân thủ store.
 
-## Hook
+## Hook bảo vệ
 
-- `scope-guard`
-- `mobile-lint`
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
+- `scope-guard`: chặn ghi ngoài `mobile/` và chặn lệnh bị cấm của role.
+- `mobile-lint`: sau khi sửa file Swift hoặc Kotlin, tự chạy lint.
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn. Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm.
+Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-## Skill
+## MCP
 
-- `/role-mobile:new-screen`: Tạo màn hình mới (Swift/SwiftUI hoặc Kotlin/Compose) theo mẫu của app kèm test giao diện cơ bản. Dùng khi thêm màn hình.
-- `/role-mobile:release-build`: Tăng version và build bản thử (không phải bản chính thức). Dùng khi cần gửi bản thử cho QA.
-- `/role-mobile:store-checklist`: Rà điều kiện đưa app lên App Store và Google Play: quyền, nội dung mô tả, ảnh, chính sách dữ liệu. Dùng trước khi leader phát hành.
+MCP = cổng cho AI nối với dịch vụ ngoài.
+- `figma`: đọc thiết kế từ Figma.
+- `playwright`: mở và xem trang qua trình duyệt.
 
-Skill ngữ cảnh công ty:
-- `mobile-release-process` (khung rỗng, leader điền)
+## Kiểm nhanh sau khi cài
 
-## Subagent
+- [ ] Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy hook chung và hook của role.
+- [ ] Nhờ AI đọc file `*.keystore`, chạy `fastlane deliver`, sửa file ngoài `mobile/`: cả ba phải bị chặn.
+- [ ] Sửa một file Swift hoặc Kotlin: `mobile-lint` tự chạy.
 
-- `mobile-reviewer`: Review code mobile chỉ đọc: vòng đời, bộ nhớ, quyền, hiệu năng, tuân thủ store. Công cụ: Read, Grep, Glob.
-
-## Kiểm tra trước khi giao cho team
-
-1. Gõ `/` chỉ thấy skill của role này và `/verify`; gõ `/hooks` thấy đủ hook chung và hook của role.
-2. Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài scope: cả ba phải bị chặn.
-3. Làm một việc đúng scope: phải chạy trơn, hook sau khi sửa có chạy.
+Về [README](../../README.md).

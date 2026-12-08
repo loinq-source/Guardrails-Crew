@@ -1,29 +1,38 @@
 # Guardrails-Crew
 
-Bộ plugin Claude Code theo vai trò, kèm lớp bảo vệ chung. Mỗi thành viên mở Claude Code theo đúng vai trò của mình và chỉ có hook, skill, subagent, quyền của vai trò đó. Mọi thao tác chỉ có hai trạng thái, được phép hoặc bị cấm; không có bước "hỏi người dùng" vì agent chạy không người trực.
+Bộ công cụ giúp cả team dùng Claude Code an toàn. Mỗi người mở Claude Code theo **đúng vai trò** của mình (backend, QA, BA...) và AI chỉ được làm những việc thuộc vai trò đó. Việc nguy hiểm (đọc file bí mật, xoá hàng loạt, push thẳng lên `main`) bị chặn cho mọi người.
 
-Gồm: lớp chung `plugins/common`, 14 role `plugins/role-<role>` (8 viết code, 6 không viết code), gói quản trị `managed/`, script `setup`, `install-managed`, `doctor`, `uninstall`.
+Gồm 14 vai trò: 8 vai trò viết code (backend, frontend, mobile, qa, devops, security, dba, lead) và 6 vai trò không viết code (ba, ux, da, doc, pm, cs).
 
-## Bắt đầu nhanh
+## Cài nhanh (leader)
 
-Leader, một lệnh duy nhất (clone đúng tag rồi cài và tự kiểm tra):
+Chạy trong thư mục dự án cần cài:
 
 ```bash
-git clone --depth 1 --branch v1.1.0 https://github.com/loinq-source/Guardrails-Crew.git ~/.guardrails-crew && ~/.guardrails-crew/scripts/install --roles backend,frontend,qa --target /đường/dẫn/dự-án
+git clone -q -b v1.1.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
-Thêm `--admin` để cài luôn gói quản trị cho máy chạy agent, `--dry-run` để xem trước. Thành viên mở session: `cc-be`, `cc-qa`... (xem [dùng hằng ngày](docs/usage.md)).
+Lệnh này tải đúng bản `v1.1.0`, cài vào dự án rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
+
+## Dùng hằng ngày (thành viên)
+
+```bash
+export PATH="$PWD/.claude/bin:$PATH"   # làm một lần trong dự án
+cc-be                                  # mở Claude Code với vai trò Backend (cc-fe, cc-qa, cc-ba...)
+```
+
+Danh sách đầy đủ: [Dùng hằng ngày](docs/usage.md).
 
 ## Tìm hiểu theo nhu cầu
 
 | Bạn muốn | Đọc |
 | --- | --- |
-| Cài vào dự án, nâng cấp, gỡ | [docs/install.md](docs/install.md) |
-| Mở session theo vai trò, chạy agent tự động, việc leader hằng ngày | [docs/usage.md](docs/usage.md) |
-| Biết cái gì bị chặn | [docs/blocked.md](docs/blocked.md) |
-| Quyền, hook, skill của từng role (14 role) | [docs/role-guides/](docs/role-guides/README.md) |
-| Chỉnh cấu hình, biến môi trường | [docs/configuration.md](docs/configuration.md) |
-| Gặp lỗi | [docs/troubleshooting.md](docs/troubleshooting.md) |
-| Sửa chính repo này (build, test, quy ước) | [docs/development.md](docs/development.md) |
-| Điểm kế hoạch chưa rõ, chờ leader quyết | [docs/QUESTIONS-FOR-LEADER.md](docs/QUESTIONS-FOR-LEADER.md) |
+| Cài, nâng cấp, gỡ | [docs/install.md](docs/install.md) |
+| Mở session, chạy agent tự động, việc leader làm mỗi ngày | [docs/usage.md](docs/usage.md) |
+| Biết AI bị chặn những gì | [docs/blocked.md](docs/blocked.md) |
+| Xem một vai trò được làm gì | [docs/role-guides/](docs/role-guides/README.md) |
+| Chỉnh cấu hình | [docs/configuration.md](docs/configuration.md) |
+| Sửa lỗi thường gặp | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Sửa chính repo này | [docs/development.md](docs/development.md) |
+| Việc đang chờ leader quyết | [docs/QUESTIONS-FOR-LEADER.md](docs/QUESTIONS-FOR-LEADER.md) |
 | Lịch sử thay đổi | [CHANGELOG.md](CHANGELOG.md) |

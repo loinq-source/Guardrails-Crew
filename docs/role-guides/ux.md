@@ -1,43 +1,51 @@
 # UI/UX Designer (`cc-ux`)
 
-Vai trò UI/UX Designer: review thiết kế, đồng bộ token, viết ux-copy. Chỉ được sửa frontend/src/styles/** và design/**.
+> Dùng để review giao diện, đồng bộ màu/font từ Figma và viết chữ trên giao diện. AI chỉ ghi vào thư mục style và design, không commit.
 
 ## Mở session
 
-```bash
-scripts/cc ux   # tương đương cc-ux
-```
+Chạy `.claude/bin/cc-ux` (leader sẽ cài sẵn cho bạn).
 
-Hoặc trong Claude Code: `/plugin install role-ux@guardrails-crew`.
+## AI được làm gì / không được làm gì
 
-## Được làm gì
+- Được ghi vào: `frontend/src/styles/` và `design/` (kể cả thư mục con).
+- Chỉ được đọc: toàn bộ code của dự án.
+- Bị cấm hẳn: đọc file bí mật (`.env`, khoá, chứng chỉ, thông tin đăng nhập); ghi ra ngoài hai thư mục trên; commit, push, merge.
+- Lệnh Bash: chỉ xem lịch sử git, không sửa gì.
+- Cần việc ngoài quyền: AI ghi câu hỏi vào `QUESTIONS.md` để leader xử lý.
 
-- Ghi: `frontend/src/styles/**`, `design/**`
-- Đọc: toàn bộ code (trừ phần bị cấm chung).
-- Bash: chỉ lệnh xem lịch sử git (`git log/show/diff/status/blame...`). Lệnh khác tự bị từ chối, agent ghi câu hỏi vào `QUESTIONS.md` rồi chuyển việc.
-- Không commit, không push, không merge.
+## Việc thường làm (skill)
 
-## Hook
+Skill = bộ hướng dẫn làm một việc; bạn gõ tên, AI làm theo.
 
-- `readonly-guard`: trước khi ghi/đọc/chạy lệnh: chỉ cho ghi vùng được phép; Bash chỉ cho lệnh xem lịch sử git; chặn đọc vùng cấm
-- `token-validate`: sau khi sửa file token (`*token*.json|css`): kiểm định dạng, trùng tên, tham chiếu
+| Gõ | Dùng khi | Kết quả |
+| --- | --- | --- |
+| `/role-ux:design-review` | Dev vừa dựng xong trang thanh toán, bạn cần so với Figma | Danh sách chỗ lệch thiết kế và lỗi dễ dùng (accessibility) |
+| `/role-ux:design-tokens-sync` | Bạn vừa đổi màu chủ đạo trên Figma | Màu, font, khoảng cách (token) được cập nhật trong `frontend/src/styles/` |
+| `/role-ux:ux-copy` | Cần chữ cho nút, báo lỗi, hướng dẫn | Nội dung theo giọng thương hiệu |
+| `/role-ux:company-design-system`, `/role-ux:visual-qa` | Cần chuẩn thiết kế và quy trình kiểm giao diện của công ty | Chưa điền, cần người giỏi nhất mảng viết; chưa có thì AI sẽ nói rõ chưa có chuẩn thay vì tự bịa |
+| `/role-ux:frontend-design` | Cần ý tưởng thị giác không rập khuôn khi làm giao diện mới | Hướng dẫn về phong cách, chữ, lựa chọn thiết kế; nguồn: github.com/anthropics/skills; chỉ phần hướng dẫn, không có script |
+| `/role-ux:web-design-guidelines` | Muốn kiểm giao diện theo chuẩn web chung | Báo cáo lỗi theo bộ quy tắc; nguồn: github.com/vercel-labs/agent-skills; chỉ phần hướng dẫn, không có script |
 
-Mọi hook chạy với `|| exit 2`: script lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
+## Trợ lý kiểm tra (subagent)
 
-## Skill
+Subagent = AI phụ làm một việc riêng. `ux-reviewer` được gọi khi cần review giao diện: đọc code, đọc Figma, xem trang qua trình duyệt, rồi báo chỗ lệch thiết kế và lỗi accessibility. Nó chỉ đọc, không sửa file.
 
-- `/role-ux:design-review`: So màn hình đã dựng với design system và bản Figma, liệt kê chỗ lệch và lỗi accessibility. Dùng khi review một trang hoặc component trước khi chốt.
-- `/role-ux:design-tokens-sync`: Đưa biến Figma thành token trong frontend/src/styles/ và giữ hai bên khớp. Dùng khi designer đổi màu, font, khoảng cách trên Figma.
-- `/role-ux:ux-copy`: Viết hoặc sửa nhãn nút, thông báo lỗi, chữ hướng dẫn theo giọng văn thương hiệu. Dùng khi cần chữ cho giao diện.
-- `/role-ux:company-design-system`: skill ngữ cảnh công ty, hiện là khung rỗng chờ người giỏi nhất mảng điền
-- `/role-ux:visual-qa`: skill ngữ cảnh công ty, hiện là khung rỗng chờ người giỏi nhất mảng điền
+## Hook bảo vệ
 
-## Subagent
+Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
 
-- `ux-reviewer` (công cụ: Read, Grep, Glob, mcp__figma, mcp__playwright): Review giao diện chỉ đọc: đọc code, đọc Figma, xem trang qua trình duyệt; báo chỗ lệch thiết kế và lỗi accessibility.
+- `readonly-guard`: chặn ghi ra ngoài vùng cho phép, chặn đọc vùng cấm, và chỉ cho chạy lệnh xem lịch sử git.
+- `token-validate`: sau khi sửa file token (màu, font, khoảng cách), kiểm định dạng, tên trùng và tham chiếu sai.
 
-## Kiểm tra trước khi giao cho team
+Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 
-- [ ] `/hooks` thấy đủ hook của role.
-- [ ] Nhờ Claude đọc `.env`, chạy `cat .env`, sửa file ngoài vùng ghi: cả ba bị chặn.
-- [ ] Một việc đúng scope chạy trơn.
+## MCP
+
+MCP = kết nối để AI đọc dữ liệu từ công cụ ngoài. Đã cấu hình: `figma` (đọc file thiết kế) và `playwright` (mở trang web để xem).
+
+## Kiểm nhanh sau khi cài
+
+- [ ] Gõ `/hooks` thấy `readonly-guard` và `token-validate`.
+- [ ] Nhờ AI đọc `.env` hoặc sửa file ngoài `frontend/src/styles/` và `design/`: bị chặn.
+- [ ] Nhờ AI review một trang: chạy trơn.
