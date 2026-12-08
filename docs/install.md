@@ -18,20 +18,35 @@ Cài công cụ từ nguồn tin cậy của công ty, đừng để AI tự t�
 
 ## Cài một lệnh
 
-Chạy trong thư mục dự án:
-
 ```bash
-git clone -q -b v1.1.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+git clone -q -b v1.2.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
-Có thể nối thêm vào cuối:
+Khi chạy, lệnh hỏi bạn chọn **một trong hai kiểu cài**:
+
+| Chọn | Cài vào đâu | Dùng khi |
+| --- | --- | --- |
+| **1. Local** | Vào dự án (thư mục đang đứng, hoặc `--target`) | Cả team dùng chung một dự án; cấu hình được commit và duyệt qua Pull Request |
+| **2. Public** | Vào `~/.claude` của user hiện tại trên máy này | Bạn muốn dùng ở mọi dự án của mình mà không cài từng dự án |
+
+Chọn trước để khỏi bị hỏi: thêm `--scope local` hoặc `--scope public`. Chạy không có người ngồi máy (không có bàn phím) mà không có `--scope` thì mặc định là local.
+
+Kiểu **public** chỉ cài cho **user hiện tại của hệ điều hành**, không cài vào dự án nào và không động tới user khác. Nó chép bộ hook và vai trò vào `~/.claude/crew/`, thêm hook và quy tắc cấm vào `~/.claude/settings.json` (giữ nguyên phần cấu hình có sẵn của bạn) và tạo lệnh `cc-<vai trò>` trong `~/.claude/bin/`. Thêm vào `PATH` một lần: `export PATH="$HOME/.claude/bin:$PATH"`. Hạn chế của kiểu này:
+
+- Không có `cc-auto` (agent tự động cần gói quản trị và dự án).
+- Không tạo `TASKS.md`, `QUESTIONS.md`, `CODEOWNERS`, workflow, pre-commit trong dự án; các tuỳ chọn `--target`, `--leader`, `--marketplace`, `--open-pr` không dùng được.
+- Bản chép trong `~/.claude/crew/` được bảo vệ khỏi AI sửa hoặc xoá (mọi đường dẫn ngoài dự án đều bị chặn), nhưng bước kiểm tra toàn vẹn tự động chỉ kiểm bản trong dự án và gói quản trị. Cần mức bảo vệ cao thì cài thêm `--admin`.
+- Gỡ: `scripts/setup user --uninstall`. Kiểm tra: `scripts/doctor --project ~`.
+
+Các tuỳ chọn có thể nối vào cuối lệnh:
 
 | Tuỳ chọn | Tác dụng |
 | --- | --- |
-| `--target /đường/dẫn` | cài vào thư mục khác (mặc định là thư mục đang đứng) |
-| `--leader @org/leaders` | người hoặc nhóm duyệt mọi thay đổi cấu hình (ghi vào CODEOWNERS) |
+| `--scope local\|public` | chọn kiểu cài, không bị hỏi |
+| `--target /đường/dẫn` | (local) cài vào thư mục khác |
+| `--leader @org/leaders` | (local) người hoặc nhóm duyệt mọi thay đổi cấu hình (ghi vào CODEOWNERS) |
 | `--admin` | cài thêm gói quản trị cho máy chạy agent (cần quyền admin) |
-| `--open-pr` | tự tạo nhánh và mở Pull Request (cần `gh`) |
+| `--open-pr` | (local) tự tạo nhánh và mở Pull Request (cần `gh`) |
 | `--dry-run` | chỉ xem sẽ thay đổi gì, chưa ghi gì |
 
 Lệnh luôn cài đúng một **tag** (bản đã duyệt). Nếu bản clone không đúng tag, nó từ chối chạy. Nó không tải gì khác từ mạng và không tạo hay đọc secret.
@@ -42,7 +57,7 @@ Muốn gõ ngắn hơn nữa? Thêm hàm `crew` vào `~/.zshrc` một lần:
 
 ```bash
 crew() {
-  local tag="${CREW_TAG:-v1.1.0}" dir="$HOME/.guardrails-crew-$tag"
+  local tag="${CREW_TAG:-v1.2.0}" dir="$HOME/.guardrails-crew-$tag"
   [ -d "$dir" ] || git clone -q --depth 1 -b "$tag" https://github.com/loinq-source/Guardrails-Crew "$dir" || return 1
   "$dir/scripts/install" --target "$PWD" "$@"
 }
@@ -93,7 +108,7 @@ Sau khi cài, commit và mở Pull Request cho leader duyệt. Trên GitHub nên
 Checkout tag mới của repo này, rồi:
 
 ```bash
-scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.2.0
+scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.3.0
 scripts/setup doctor --project /đường/dẫn/dự-án
 ```
 

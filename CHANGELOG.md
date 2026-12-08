@@ -1,7 +1,8 @@
 # Changelog
 
-## Chưa phát hành
+## 1.2.0
 
+- `scripts/install` hỏi kiểu cài: local (vào dự án) hoặc public (vào `~/.claude` của user hiện tại, qua `setup user`); `doctor` hiểu kiểu public.
 - Viết lại toàn bộ tài liệu cho dễ đọc: README gọn, mỗi chủ đề một trang trong `docs/`, 14 hướng dẫn vai trò cùng một mẫu, trang câu hỏi cho leader chia thành "cần bạn quyết" và "đã chọn sẵn".
 - Lệnh cài nhanh rút gọn: `git clone -q -b v1.1.0 --depth 1 <URL> ~/.gc && ~/.gc/scripts/install --roles ...`.
 

@@ -1,6 +1,6 @@
 {
   "name": "role-pm",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Vai trò PM / Scrum master: báo cáo sprint, tóm tắt standup, nhật ký rủi ro. Chỉ được sửa docs/reports/**.",
   "author": {
     "name": "guardrails-crew"

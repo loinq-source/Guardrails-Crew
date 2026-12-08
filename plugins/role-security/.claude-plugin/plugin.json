@@ -1,6 +1,6 @@
 {
   "name": "role-security",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Vai trò Security: rà soát, quét lỗ hổng. Không sửa code; chỉ ghi báo cáo vào reports/security/**.",
   "author": {
     "name": "guardrails-crew"

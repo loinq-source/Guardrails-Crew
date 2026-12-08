@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""install: cài guardrails-crew vào một dự án bằng MỘT lệnh (setup project + kiểm tra doctor, tuỳ chọn gói quản trị).
+"""install: cài guardrails-crew bằng MỘT lệnh (cài + kiểm tra doctor, tuỳ chọn gói quản trị).
+
+Hai kiểu cài (hỏi khi chạy, hoặc chọn bằng --scope):
+  1. local  : cài vào dự án (thư mục --target, mặc định thư mục hiện tại)
+  2. public : cài cho user hiện tại của máy, vào ~/.claude (dùng được ở mọi dự án của user này)
 
   git clone --depth 1 --branch <TAG> <URL-repo> ~/.guardrails-crew
   ~/.guardrails-crew/scripts/install --roles backend,frontend,qa [--target DIR] [--leader @org/leaders] [--admin]
@@ -27,8 +31,39 @@ def step(title: str, cmd: list[str]) -> int:
     return subprocess.run(cmd).returncode
 
 
+def ask_scope() -> str:
+    if not sys.stdin.isatty():
+        return "local"  # chạy không có người ngồi máy: mặc định cài vào dự án
+    print("Chọn kiểu cài:\n  1) Local  - cài vào dự án (thư mục hiện tại hoặc --target)\n"
+          "  2) Public - cài cho user hiện tại của máy, vào ~/.claude (dùng ở mọi dự án)")
+    while True:
+        choice = input("Nhập 1 hoặc 2 [1]: ").strip() or "1"
+        if choice in ("1", "2"):
+            return "local" if choice == "1" else "public"
+
+
+def install_public(a, py: str) -> int:
+    if a.open_pr or a.leader or a.marketplace or a.target != ".":
+        print("Từ chối: --target, --leader, --marketplace, --open-pr chỉ dùng khi cài local.", file=sys.stderr)
+        return 2
+    home = str(Path(a.home) if a.home else Path.home())
+    if a.admin:
+        sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
+        rc = step("Gói quản trị (managed settings, hook bắt buộc)", [*sudo, py, str(S / "install-managed"), *(["--dry-run"] if a.dry_run else [])])
+        if rc:
+            return rc
+    rc = step("Cài cho user hiện tại (~/.claude)", [py, str(S / "setup"), "user", "--roles", a.roles, "--home", home, *(["--dry-run"] if a.dry_run else [])])
+    if rc or a.dry_run:
+        return rc
+    rc = step("Kiểm tra", [py, str(S / "doctor"), "--project", home, *(["--require-managed"] if a.admin else [])])
+    print('\nXong. Một lần: export PATH="$HOME/.claude/bin:$PATH", rồi gõ `cc-be`, `cc-qa`... ở bất kỳ thư mục nào.'
+          if rc == 0 else "\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
+    return rc
+
+
 def main() -> int:
     p = argparse.ArgumentParser(prog="install", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--scope", choices=["local", "public"], help="local = vào dự án, public = vào ~/.claude của user hiện tại (bỏ trống thì hỏi)")
     p.add_argument("--roles", required=True, help="ví dụ backend,frontend,qa (hoặc alias cc-be,cc-fe)")
     p.add_argument("--target", default=".", help="thư mục dự án (mặc định: thư mục hiện tại)")
     p.add_argument("--leader", help="người/nhóm sở hữu trong CODEOWNERS, ví dụ @org/leaders")
@@ -36,6 +71,7 @@ def main() -> int:
     p.add_argument("--admin", action="store_true", help="cài thêm gói quản trị cho máy này (dùng sudo)")
     p.add_argument("--open-pr", action="store_true", help="tạo nhánh, commit và mở Pull Request (cần gh)")
     p.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ thay đổi gì")
+    p.add_argument("--home", help=argparse.SUPPRESS)  # chỉ dùng cho test
     p.add_argument("--dev", action="store_true", help="cho phép chạy từ clone không đúng tag (chỉ khi phát triển)")
     a = p.parse_args()
 
@@ -43,9 +79,12 @@ def main() -> int:
         print("Từ chối: bản clone này không đứng đúng một tag phát hành. Clone lại bằng "
               "`git clone --depth 1 --branch <TAG> <URL>` rồi chạy lại.", file=sys.stderr)
         return 2
-    print(f"guardrails-crew {tag() or '(dev)'}: cài vào {Path(a.target).resolve()}")
+    print(f"guardrails-crew {tag() or '(dev)'}")
 
+    scope = a.scope or ask_scope()
     py = sys.executable
+    if scope == "public":
+        return install_public(a, py)
     if a.admin:
         sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
         rc = step("Gói quản trị (managed settings, hook bắt buộc)", [*sudo, py, str(S / "install-managed"), *(["--dry-run"] if a.dry_run else [])])
@@ -56,6 +95,7 @@ def main() -> int:
         if val:
             cmd += [flag, val]
     cmd += [f for f, on in (("--open-pr", a.open_pr), ("--dry-run", a.dry_run)) if on]
+    print(f"Cài local vào {Path(a.target).resolve()}")
     rc = step("Cài vào dự án", cmd)
     if rc or a.dry_run:
         return rc

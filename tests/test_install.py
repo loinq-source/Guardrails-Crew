@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,52 @@ class InstallTest(unittest.TestCase):
             r = run(["--roles", "ba,cs", "--target", d, "--dev"])
             self.assertTrue((Path(d) / ".claude" / "bin" / "cc-ba").exists(), r.stdout + r.stderr)
             self.assertIn("==> Kiểm tra", r.stdout)
+
+    def test_public_installs_into_home_not_project(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
+            subprocess.run(["git", "init", "-q", proj], check=True)
+            r = run(["--scope", "public", "--roles", "ba,qa", "--home", home, "--dev"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue((Path(home) / ".claude" / "bin" / "cc-ba").exists())
+            self.assertTrue((Path(home) / ".claude" / "settings.json").exists())
+            self.assertFalse((Path(home) / ".claude" / "bin" / "cc-auto").exists())
+            self.assertFalse((Path(proj) / ".claude").exists())
+            self.assertIn("==> Kiểm tra", r.stdout)
+
+    def test_public_dry_run_and_uninstall(self):
+        with tempfile.TemporaryDirectory() as home:
+            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev", "--dry-run"])
+            self.assertFalse((Path(home) / ".claude").exists())
+            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev"])
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "user", "--uninstall", "--home", home], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertFalse((Path(home) / ".claude" / "crew").exists())
+            self.assertFalse((Path(home) / ".claude" / "bin" / "cc-ba").exists())
+
+    def test_public_keeps_users_own_settings(self):
+        with tempfile.TemporaryDirectory() as home:
+            sp = Path(home) / ".claude" / "settings.json"
+            sp.parent.mkdir()
+            mine = {"theme": "dark", "permissions": {"deny": ["Read(secret-x)"], "allow": ["Bash(ls:*)"]},
+                    "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}
+            sp.write_text(json.dumps(mine))
+            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev"])
+            during = json.loads(sp.read_text())
+            self.assertEqual(during["theme"], "dark")
+            self.assertIn("Stop", during["hooks"])
+            self.assertIn("Read(secret-x)", during["permissions"]["deny"])
+            subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "user", "--uninstall", "--home", home], check=True, capture_output=True)
+            self.assertEqual(json.loads(sp.read_text()), mine)
+
+    def test_public_rejects_project_only_flags(self):
+        r = run(["--scope", "public", "--roles", "ba", "--leader", "@x/y", "--dev"])
+        self.assertEqual(r.returncode, 2)
+
+    def test_non_interactive_defaults_to_local(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            r = run(["--roles", "ba", "--target", d, "--dev", "--dry-run"])
+            self.assertIn("Cài local", r.stdout)
 
 
 if __name__ == "__main__":

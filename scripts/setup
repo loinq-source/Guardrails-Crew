@@ -4,6 +4,7 @@
   setup project --roles backend,frontend,qa [--leader @handle] [--marketplace org/guardrails-crew] [--dry-run] [--open-pr]
   setup project --upgrade <phiên-bản>        nâng cấp (phải đang đứng ở clone đúng tag đó)
   setup project --uninstall                  gỡ phần đã cài, giữ code dự án
+  setup user --roles backend,qa [--dry-run|--uninstall]   cài cho user hiện tại vào ~/.claude (mọi dự án của user, không cài vào dự án)
   setup admin [...]                          cài gói quản trị (chuyển tới install-managed, cần quyền quản trị)
   setup doctor [...]                         kiểm tra sức khoẻ (chuyển tới doctor)
 
@@ -64,7 +65,7 @@ exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode auto --name 
 '''
 
 
-def merge_settings(root, rep, marketplace, lock_added):
+def merge_settings(root, rep, marketplace, lock_added, base=HOOK_BASE):
     path = root / ".claude" / "settings.json"
     s = c.load_json(path)
     perms = s.setdefault("permissions", {})
@@ -78,7 +79,7 @@ def merge_settings(root, rep, marketplace, lock_added):
         hooks[event] = [g for g in hooks[event] if not any(OURS in h.get("command", "") for h in g.get("hooks", []))]
         if not hooks[event]:
             del hooks[event]
-    for event, groups in c.render_hooks(HOOK_BASE).items():
+    for event, groups in c.render_hooks(base).items():
         hooks.setdefault(event, []).extend(groups)
     if marketplace:
         s.setdefault("extraKnownMarketplaces", {})[c.MARK] = {
@@ -93,9 +94,15 @@ def text_file(root, rep, rel, block, style, label=None):
     rep.write(path, c.upsert_block(cur, block, style), label=rel)
 
 
+def user_root(a) -> Path:
+    """Chế độ user: cài vào ~/.claude của user hiện tại (--home chỉ dùng cho test)."""
+    return Path(os.path.realpath(a.home or Path.home()))
+
+
 def install(a):
-    root = c.project_root(a.target)
-    if not (root / ".git").exists():
+    user = a.scope == "user"
+    root = user_root(a) if user else c.project_root(a.target)
+    if not user and not (root / ".git").exists():
         raise SystemExit(f"{root} không phải thư mục gốc của repo git")
     lock_path = root / ".claude" / "crew.lock.json"
     lock = c.load_json(lock_path)
@@ -124,14 +131,24 @@ def install(a):
                 rep.remove(p)
 
     # 2. settings, crew.json, wrapper
-    added = merge_settings(root, rep, a.marketplace, lock.get("added_deny", []))
-    if not (root / ".claude" / "crew.json").exists():
+    added = merge_settings(root, rep, a.marketplace, lock.get("added_deny", []), str(crew / "plugins" / "common") if user else HOOK_BASE)
+    if not user and not (root / ".claude" / "crew.json").exists():
         rep.write(root / ".claude" / "crew.json", (TEMPLATES / "crew.json").read_text(), label=".claude/crew.json")
-    bins = {"cc-auto": CC_AUTO}
+    bins = {} if user else {"cc-auto": CC_AUTO}  # cc-auto cần managed và worktree của dự án, không có ở chế độ user
     for r in roles:
         bins[c.discover_roles()[r]["alias"]] = role_wrapper(r, c.discover_roles()[r]["alias"])
     for name, body in bins.items():
         rep.write(root / ".claude" / "bin" / name, body, 0o755, label=f".claude/bin/{name}")
+
+    if user:
+        new_lock = {"version": c.version(), "scope": "user", "roles": roles, "added_deny": added,
+                    "approved_fingerprint": c.sha_text(manifest), "created_files": sorted(set(lock.get("created_files", [])) | set(rep.created))}
+        rep.write(lock_path, c.dumps(new_lock), label=".claude/crew.lock.json")
+        rep.notes.append("đã cài cho user hiện tại vào ~/.claude (mọi dự án của user này); không cài vào dự án nào")
+        rep.notes.append("thêm vào PATH: export PATH=\"$HOME/.claude/bin:$PATH\" rồi dùng " + ", ".join(sorted(bins)))
+        rep.notes.append("chạy `scripts/doctor --project ~` để kiểm tra; chế độ này không có cc-auto (cần gói quản trị và dự án)")
+        rep.print()
+        return
 
     # 3. mẫu cho dự án
     text_file(root, rep, "CLAUDE.md", (TEMPLATES / "CLAUDE.md.block").read_text(), "html")
@@ -198,7 +215,7 @@ def open_pr(root, ver):
 
 
 def uninstall(a):
-    root = c.project_root(a.target)
+    root = user_root(a) if a.scope == "user" else c.project_root(a.target)
     lock = c.load_json(root / ".claude" / "crew.lock.json")
     if not lock:
         raise SystemExit("không thấy .claude/crew.lock.json; chưa cài hoặc đã gỡ")
@@ -252,7 +269,10 @@ def main():
     if argv and argv[0] in ("admin", "doctor"):
         target = here / ("install-managed" if argv[0] == "admin" else "doctor")
         os.execv(sys.executable, [sys.executable, str(target), *argv[1:]])
-    if argv and argv[0] == "project":
+    scope = "project"
+    if argv and argv[0] == "user":
+        argv, scope = argv[1:], "user"
+    elif argv and argv[0] == "project":
         argv = argv[1:]
     ap = argparse.ArgumentParser(prog="setup project", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target", help="thư mục dự án (mặc định: thư mục hiện tại)")
@@ -263,7 +283,9 @@ def main():
     ap.add_argument("--uninstall", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ thay đổi gì")
     ap.add_argument("--open-pr", action="store_true", help="tạo nhánh, commit và mở Pull Request (cần gh)")
+    ap.add_argument("--home", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
+    a.scope = scope
     uninstall(a) if a.uninstall else install(a)
 
 

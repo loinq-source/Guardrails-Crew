@@ -2,11 +2,7 @@
 
 ## Thành viên: mở Claude Code theo vai trò
 
-Trong thư mục dự án đã cài, chạy một lần:
-
-```bash
-export PATH="$PWD/.claude/bin:$PATH"
-```
+Cài **local**: trong thư mục dự án, chạy một lần `export PATH="$PWD/.claude/bin:$PATH"`. Cài **public**: chạy một lần `export PATH="$HOME/.claude/bin:$PATH"` (dùng được ở mọi thư mục).
 
 Rồi mở bằng lệnh của vai trò bạn:
 

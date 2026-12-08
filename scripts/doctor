@@ -102,7 +102,8 @@ def main():
         d = crew / "plugins" / c.discover_roles()[role]["dir"] if role in c.discover_roles() else None
         ok = d is not None and (d / "scope.json").is_file() and (d / "hooks" / "hooks.json").is_file()
         check("PASS" if ok else "FAIL", f"plugin role {role}")
-    check("PASS" if (project / "CODEOWNERS").exists() or (project / ".github" / "CODEOWNERS").exists() else "WARN", "CODEOWNERS")
+    if lock.get("scope") != "user":  # chế độ user không có repo dự án
+        check("PASS" if (project / "CODEOWNERS").exists() or (project / ".github" / "CODEOWNERS").exists() else "WARN", "CODEOWNERS")
 
     # managed
     if managed.exists():
@@ -140,7 +141,7 @@ def main():
         ok = probe(hooks / "guard.py", bash("ls"), project, state)
         check("PASS" if ok == 0 else "FAIL", "phải cho qua: lệnh bình thường (ls)", f"exit {ok}")
         # hook bị xoá thì thao tác vẫn bị chặn
-        cmd = ours[0].replace("$CLAUDE_PROJECT_DIR", "/nonexistent-doctor-dir") if ours else ""
+        cmd = ours[0].replace("$CLAUDE_PROJECT_DIR", "/nonexistent-doctor-dir").replace(str(crew), "/nonexistent-doctor-dir/.claude/crew") if ours else ""
         rc = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True).returncode if cmd else 0
         check("PASS" if rc == 2 else "FAIL", 'hook bị xoá thì vẫn chặn ("lỗi thì chặn")', f"exit {rc}")
     return finish()

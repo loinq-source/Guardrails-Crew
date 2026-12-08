@@ -1,6 +1,6 @@
 {
   "name": "role-qa",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Vai trò QA/Tester: viết test, tái hiện lỗi, kịch bản e2e. Chỉ được sửa file test.",
   "author": {
     "name": "guardrails-crew"
