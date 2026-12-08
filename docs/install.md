@@ -19,7 +19,7 @@ Cài công cụ từ nguồn tin cậy của công ty, đừng để AI tự t�
 ## Cài một lệnh
 
 ```bash
-git clone -q -b v1.2.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.3.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
 Khi chạy, lệnh hỏi bạn chọn **một trong hai kiểu cài**:
@@ -36,7 +36,7 @@ Kiểu **public** chỉ cài cho **user hiện tại của hệ điều hành**,
 - Không có `cc-auto` (agent tự động cần gói quản trị và dự án).
 - Không tạo `TASKS.md`, `QUESTIONS.md`, `CODEOWNERS`, workflow, pre-commit trong dự án; các tuỳ chọn `--target`, `--leader`, `--marketplace`, `--open-pr` không dùng được.
 - Bản chép trong `~/.claude/crew/` được bảo vệ khỏi AI sửa hoặc xoá (mọi đường dẫn ngoài dự án đều bị chặn), nhưng bước kiểm tra toàn vẹn tự động chỉ kiểm bản trong dự án và gói quản trị. Cần mức bảo vệ cao thì cài thêm `--admin`.
-- Gỡ: `scripts/setup user --uninstall`. Kiểm tra: `scripts/doctor --project ~`.
+- Gỡ: xem mục [Gỡ cài đặt](#gỡ-cài-đặt). Kiểm tra: `scripts/doctor --project ~`.
 
 Các tuỳ chọn có thể nối vào cuối lệnh:
 
@@ -51,13 +51,13 @@ Các tuỳ chọn có thể nối vào cuối lệnh:
 
 Lệnh luôn cài đúng một **tag** (bản đã duyệt). Nếu bản clone không đúng tag, nó từ chối chạy. Nó không tải gì khác từ mạng và không tạo hay đọc secret.
 
-Lần sau chạy lại thì dùng thẳng `~/.gc/scripts/install --roles ...`. Muốn nâng cấp: `rm -rf ~/.gc`, clone tag mới, chạy lại.
+Lệnh bắt đầu bằng `rm -rf ~/.gc` nên chạy lại bao nhiêu lần cũng được (lỗi "destination path already exists" sẽ không xảy ra) và là cách nâng cấp: đổi `v1.3.0` thành tag mới rồi chạy lại. Chỉ muốn chạy lại bản đã tải thì dùng thẳng `~/.gc/scripts/install --roles ...`.
 
 Muốn gõ ngắn hơn nữa? Thêm hàm `crew` vào `~/.zshrc` một lần:
 
 ```bash
 crew() {
-  local tag="${CREW_TAG:-v1.2.0}" dir="$HOME/.guardrails-crew-$tag"
+  local tag="${CREW_TAG:-v1.3.0}" dir="$HOME/.guardrails-crew-$tag"
   [ -d "$dir" ] || git clone -q --depth 1 -b "$tag" https://github.com/loinq-source/Guardrails-Crew "$dir" || return 1
   "$dir/scripts/install" --target "$PWD" "$@"
 }
@@ -108,18 +108,35 @@ Sau khi cài, commit và mở Pull Request cho leader duyệt. Trên GitHub nên
 Checkout tag mới của repo này, rồi:
 
 ```bash
-scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.3.0
+scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.4.0
 scripts/setup doctor --project /đường/dẫn/dự-án
 ```
 
 `--upgrade` yêu cầu bạn đang đứng đúng tag đó, để không cài nhầm bản chưa duyệt. Nên làm qua Pull Request.
 
-## Gỡ
+## Gỡ cài đặt
+
+Một lệnh, giống lúc cài (hỏi bạn gỡ kiểu nào):
 
 ```bash
-scripts/setup project --target /đường/dẫn/dự-án --uninstall
+~/.gc/scripts/uninstall
 ```
 
-Chỉ gỡ phần đã cài, giữ code dự án, `TASKS.md`, `QUESTIONS.md` và thư mục sao lưu. Nếu đã bật pre-commit, chạy thêm `pre-commit uninstall`.
+```
+Gỡ kiểu nào?
+  1) Local  - gỡ khỏi dự án (thư mục hiện tại hoặc --target)
+  2) Public - gỡ khỏi ~/.claude của user hiện tại
+```
+
+| Muốn | Lệnh |
+| --- | --- |
+| Xem trước sẽ gỡ gì, chưa xoá gì | `~/.gc/scripts/uninstall --dry-run` |
+| Gỡ khỏi dự án, không bị hỏi | `~/.gc/scripts/uninstall --scope local` (thêm `--target /đường/dẫn` nếu không đứng trong dự án) |
+| Gỡ khỏi `~/.claude`, không bị hỏi | `~/.gc/scripts/uninstall --scope public` |
+| Gỡ luôn gói quản trị của máy | thêm `--admin` (dùng sudo) |
+
+Gỡ **không** xoá: code dự án, `TASKS.md`, `QUESTIONS.md`, phần cấu hình có sẵn của bạn (hook và quy tắc của bạn trong `settings.json` được giữ nguyên) và thư mục sao lưu `crew-backup/`. Gỡ xong, nếu muốn: `rm -rf ~/.gc` để xoá bản tải về; nếu dự án đã bật pre-commit thì chạy thêm `pre-commit uninstall`.
+
+Lệnh cũ `scripts/setup project --uninstall` và `scripts/setup user --uninstall` vẫn dùng được.
 
 [← Về README](../README.md)

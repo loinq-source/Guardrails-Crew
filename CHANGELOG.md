@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- Lệnh cài nhanh bắt đầu bằng `rm -rf ~/.gc` để chạy lại hoặc nâng cấp không bị lỗi "destination path already exists".
+- `scripts/uninstall` gỡ bằng một lệnh: hỏi local hay public (`--scope`), `--admin` gỡ cả gói quản trị, `--dry-run` xem trước.
+
 ## 1.2.0
 
 - `scripts/install` hỏi kiểu cài: local (vào dự án) hoặc public (vào `~/.claude` của user hiện tại, qua `setup user`); `doctor` hiểu kiểu public.

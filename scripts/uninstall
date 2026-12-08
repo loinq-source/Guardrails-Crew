@@ -1,8 +1,69 @@
 #!/usr/bin/env python3
-"""uninstall: gỡ guardrails-crew khỏi dự án (giữ code dự án và bản sao lưu). Tương đương `setup project --uninstall`."""
+"""uninstall: gỡ guardrails-crew bằng MỘT lệnh (giữ code dự án, cấu hình riêng của bạn và bản sao lưu).
+
+  ~/.gc/scripts/uninstall                      hỏi gỡ kiểu nào (1 local, 2 public)
+  ~/.gc/scripts/uninstall --scope local        gỡ khỏi dự án (--target DIR, mặc định thư mục hiện tại)
+  ~/.gc/scripts/uninstall --scope public       gỡ khỏi ~/.claude của user hiện tại
+  ~/.gc/scripts/uninstall --admin              gỡ luôn gói quản trị của máy (dùng sudo)
+  thêm --dry-run để chỉ xem sẽ gỡ gì.
+
+Gỡ không xoá TASKS.md, QUESTIONS.md, code dự án, phần cấu hình có sẵn của bạn và thư mục crew-backup.
+Không tải gì từ internet.
+"""
+import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 
-setup = Path(__file__).resolve().parent / "setup"
-os.execv(sys.executable, [sys.executable, str(setup), "project", "--uninstall", *sys.argv[1:]])
+S = Path(__file__).resolve().parent
+
+
+def ask_scope() -> str:
+    if not sys.stdin.isatty():
+        return "local"
+    print("Gỡ kiểu nào?\n  1) Local  - gỡ khỏi dự án (thư mục hiện tại hoặc --target)\n"
+          "  2) Public - gỡ khỏi ~/.claude của user hiện tại")
+    while True:
+        choice = input("Nhập 1 hoặc 2 [1]: ").strip() or "1"
+        if choice in ("1", "2"):
+            return "local" if choice == "1" else "public"
+
+
+def step(title: str, cmd: list[str]) -> int:
+    print(f"\n==> {title}\n    $ {' '.join(cmd)}", flush=True)
+    return subprocess.run(cmd).returncode
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="uninstall", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--scope", choices=["local", "public"], help="local = khỏi dự án, public = khỏi ~/.claude (bỏ trống thì hỏi)")
+    p.add_argument("--target", default=".", help="(local) thư mục dự án, mặc định thư mục hiện tại")
+    p.add_argument("--admin", action="store_true", help="gỡ luôn gói quản trị của máy (dùng sudo)")
+    p.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ gỡ gì")
+    p.add_argument("--home", help=argparse.SUPPRESS)  # chỉ dùng cho test
+    a = p.parse_args()
+
+    scope = a.scope or ask_scope()
+    py, dry = sys.executable, (["--dry-run"] if a.dry_run else [])
+    if scope == "public":
+        if a.target != ".":
+            print("Từ chối: --target chỉ dùng khi gỡ local.", file=sys.stderr)
+            return 2
+        rc = step("Gỡ khỏi ~/.claude", [py, str(S / "setup"), "user", "--uninstall", *dry, *(["--home", a.home] if a.home else [])])
+    else:
+        rc = step("Gỡ khỏi dự án", [py, str(S / "setup"), "project", "--uninstall", "--target", a.target, *dry])
+    if rc:
+        return rc
+    if a.admin:
+        sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
+        rc = step("Gỡ gói quản trị", [*sudo, py, str(S / "install-managed"), "--remove", *dry])
+        if rc:
+            return rc
+    if not a.dry_run:
+        print("\nXong. Còn lại (tuỳ bạn): `rm -rf ~/.gc` để xoá bản tải về"
+              + ("; nếu dự án đã bật pre-commit thì chạy `pre-commit uninstall`." if scope == "local" else "."))
+    return 0
+
+
+sys.exit(main())

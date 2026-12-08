@@ -78,6 +78,25 @@ class InstallTest(unittest.TestCase):
             subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "user", "--uninstall", "--home", home], check=True, capture_output=True)
             self.assertEqual(json.loads(sp.read_text()), mine)
 
+    def test_uninstall_script_public_and_local(self):
+        un = ROOT / "scripts" / "uninstall"
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
+            subprocess.run(["git", "init", "-q", proj], check=True)
+            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev"])
+            run(["--scope", "local", "--roles", "ba", "--target", proj, "--dev"])
+            dry = run(["--scope", "public", "--home", home, "--dry-run"], un)
+            self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+            self.assertTrue((Path(home) / ".claude" / "crew").exists())
+            self.assertEqual(run(["--scope", "public", "--home", home], un).returncode, 0)
+            self.assertFalse((Path(home) / ".claude" / "crew").exists())
+            self.assertTrue((Path(proj) / ".claude" / "crew").exists())
+            self.assertEqual(run(["--scope", "local", "--target", proj], un).returncode, 0)
+            self.assertFalse((Path(proj) / ".claude" / "crew").exists())
+            self.assertTrue((Path(proj) / "QUESTIONS.md").exists())
+
+    def test_uninstall_public_rejects_target(self):
+        self.assertEqual(run(["--scope", "public", "--target", "/x"], ROOT / "scripts" / "uninstall").returncode, 2)
+
     def test_public_rejects_project_only_flags(self):
         r = run(["--scope", "public", "--roles", "ba", "--leader", "@x/y", "--dev"])
         self.assertEqual(r.returncode, 2)

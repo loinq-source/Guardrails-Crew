@@ -188,7 +188,14 @@ def install(a):
 
     if not a.dry_run and c.shutil.which("pre-commit"):
         done = subprocess.run(["pre-commit", "install"], cwd=root, capture_output=True, text=True)
-        rep.notes.append("đã chạy pre-commit install" if done.returncode == 0 else "pre-commit install lỗi: " + done.stderr.strip()[:200])
+        if done.returncode == 0:
+            rep.notes.append("đã chạy pre-commit install")
+        else:
+            why = (done.stderr.strip() or done.stdout.strip())[:300]
+            hooks_path = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=root, capture_output=True, text=True).stdout.strip()
+            hint = (f"; dự án đặt core.hooksPath={hooks_path} nên pre-commit không cài vào .git/hooks. "
+                    "Thêm lệnh `pre-commit run` vào hook trong thư mục đó, hoặc bỏ core.hooksPath rồi chạy `pre-commit install`") if hooks_path else ""
+            rep.notes.append("pre-commit install lỗi: " + (why or f"exit {done.returncode}") + hint)
     elif not a.dry_run:
         rep.notes.append("chưa có pre-commit; cài và chạy `pre-commit install` để bật lớp git")
     rep.notes.append("thêm vào PATH: export PATH=\"$PWD/.claude/bin:$PATH\" rồi dùng " + ", ".join(sorted(k for k in bins)))
