@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/.github/**)",
+      "Write(/.github/**)",
+      "Edit(/infra/**)",
+      "Write(/infra/**)",
+      "Edit(**/Dockerfile*)",
+      "Write(**/Dockerfile*)",
+      "Bash(actionlint:*)",
+      "Bash(zizmor:*)",
+      "Bash(terraform plan:*)",
+      "Bash(terraform validate:*)",
+      "Bash(terraform fmt:*)",
+      "Bash(tofu plan:*)",
+      "Bash(kubectl get:*)",
+      "Bash(kubectl describe:*)",
+      "Bash(kubectl diff:*)",
+      "Bash(helm template:*)",
+      "Bash(helm lint:*)",
+      "Bash(docker build:*)",
+      "Bash(trivy image:*)",
+      "Bash(hadolint:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Edit(/QUESTIONS.md)",
+      "Write(/QUESTIONS.md)"
+    ],
+    "deny": [
+      "Read(**/*.tfvars)",
+      "Read(**/*.tfvars.json)",
+      "Read(infra/**/secrets/**)"
+    ],
+    "ask": []
+  }
+}

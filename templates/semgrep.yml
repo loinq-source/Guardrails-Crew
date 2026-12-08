@@ -1,0 +1,27 @@
+rules:
+  - id: python-subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: subprocess với shell=True dễ bị chèn lệnh; truyền danh sách đối số thay vì chuỗi.
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: python-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: Không dùng eval/exec với dữ liệu không tin cậy.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: js-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Không dùng eval hoặc new Function với dữ liệu không tin cậy.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: github-actions-unpinned-uses
+    languages: [yaml]
+    severity: ERROR
+    message: Action phải khoá theo commit SHA 40 ký tự.
+    paths:
+      include: ["/.github/workflows/*.yml", "/.github/workflows/*.yaml"]
+    pattern-regex: 'uses:\s+[\w.-]+/[\w./-]+@(?![0-9a-f]{40}\b)\S+'

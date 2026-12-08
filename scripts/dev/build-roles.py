@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Sinh plugin common, các plugin role và marketplace từ roles_data.py.
+
+Dùng:  python3 scripts/dev/build-roles.py          # ghi file
+       python3 scripts/dev/build-roles.py --check  # báo lỗi nếu file sinh ra đã lệch (dùng trong CI/test)
+
+Mọi hook bảo vệ đều được bọc `|| exit 2` để hook lỗi hoặc script bị xoá cũng không mở được cửa.
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+from roles_data import MCP_SERVERS, ROLE_MCP, CONTEXT_SKILL_DESC, HOOK_BINDINGS, ROLES  # noqa: E402
+from roles_data_nocode import CONTEXT_SKILL_DESC_NOCODE, HOOK_BINDINGS_NOCODE, ROLE_MCP_NOCODE, ROLES_NOCODE  # noqa: E402
+
+HOOK_BINDINGS = {**HOOK_BINDINGS, **HOOK_BINDINGS_NOCODE}
+ROLES = {**ROLES, **ROLES_NOCODE}
+ROLE_MCP = {**ROLE_MCP, **ROLE_MCP_NOCODE}
+CONTEXT_SKILL_DESC = {**CONTEXT_SKILL_DESC, **CONTEXT_SKILL_DESC_NOCODE}
+
+
+def load_extras() -> dict:
+    """Gộp EXTRAS từ scripts/dev/skill_extras/*.py (nội dung chi tiết của skill: mẫu, checklist, ví dụ...)."""
+    import importlib
+    extras = {}
+    for f in sorted((HERE / "skill_extras").glob("[a-z]*.py")):
+        mod = importlib.import_module(f"skill_extras.{f.stem}")
+        for name, data in mod.EXTRAS.items():
+            if name in extras:
+                raise SystemExit(f"skill_extras: trùng skill {name}")
+            extras[name] = data
+    return extras
+
+
+EXTRAS = load_extras()
+from community_skills import COMMUNITY_SKILLS  # noqa: E402
+VENDOR = ROOT / "vendor" / "community"
+VERSION = (ROOT / "VERSION").read_text().strip()
+SHARED = ROOT / "plugins" / "_shared" / "hooks"
+OUT: dict[Path, str | bytes] = {}
+EXEC: set[Path] = set()
+
+
+def emit(path: Path, content, executable=False):
+    OUT[path] = content
+    if executable:
+        EXEC.add(path)
+
+
+def j(data) -> str:
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def cmd(script: str) -> dict:
+    return {"type": "command", "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/hooks/{script}.py" || exit 2'}
+
+
+def hooks_json(entries) -> str:
+    """entries: [(event, matcher|None, script)] theo thứ tự."""
+    out: dict = {}
+    for event, matcher, script in entries:
+        groups = out.setdefault(event, [])
+        for grp in groups:
+            if grp.get("matcher") == matcher:
+                grp["hooks"].append(cmd(script))
+                break
+        else:
+            grp = {"hooks": [cmd(script)]}
+            if matcher:
+                grp = {"matcher": matcher, **grp}
+            groups.append(grp)
+    return j({"hooks": out})
+
+
+def plugin_json(name, description):
+    return j({"name": name, "version": VERSION, "description": description,
+              "author": {"name": "guardrails-crew"}, "keywords": ["guardrails", "claude-code"]})
+
+
+def bullets(items):
+    return "\n".join(f"- {i}" for i in items)
+
+
+def skill_md(name, description, steps, header=None):
+    x = EXTRAS.get(name, {})
+    out = [f"---\nname: {name}\ndescription: {description}\n---\n\n# {header or name}\n"]
+    if x.get("inputs"):
+        out.append("## Cần có trước khi bắt đầu\n\n" + bullets(x["inputs"]) + "\n")
+    out.append("## Các bước\n\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1)) + "\n" if x else
+               "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1)) + "\n")
+    if x.get("template"):
+        out.append("## Mẫu đầu ra\n\n```markdown\n" + x["template"].strip("\n") + "\n```\n")
+    if x.get("checklist"):
+        out.append("## Kiểm trước khi xong\n\n" + "\n".join(f"- [ ] {i}" for i in x["checklist"]) + "\n")
+    if x.get("example"):
+        out.append("## Ví dụ\n\n" + x["example"].strip("\n") + "\n")
+    if x.get("pitfalls"):
+        out.append("## Lỗi thường gặp\n\n" + bullets(x["pitfalls"]) + "\n")
+    return "\n".join(out)
+
+
+def context_skill(name):
+    desc = CONTEXT_SKILL_DESC[name]
+    return (f"---\nname: {name}\ndescription: {desc}\n---\n\n# {name}\n\n"
+            "> Skill ngữ cảnh của công ty: người giỏi nhất của mảng này viết và review (xem docs/ROLES.md).\n"
+            "> Bản này là khung rỗng; chưa điền thì Claude phải nói rõ là chưa có chuẩn và ghi câu hỏi vào QUESTIONS.md,\n"
+            "> không được tự bịa chuẩn.\n\n"
+            "## Nội dung cần điền\n\n- (leader điền: quy ước, ví dụ đúng/sai, đường dẫn tài liệu gốc)\n")
+
+
+def agent_md(name, description, tools, prompt):
+    return (f"---\nname: {name}\ndescription: {description}\ntools: {tools}\n---\n\n{prompt}\n\n"
+            "Kết thúc báo cáo bằng một dòng `Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT`.\n")
+
+
+def perm_glob(g: str) -> str:
+    return g if g.startswith("**") else "/" + g
+
+
+def role_settings(r) -> str:
+    allow = []
+    for g in r["write"]:
+        allow += [f"Edit({perm_glob(g)})", f"Write({perm_glob(g)})"]
+    allow += [f"Bash({b})" for b in r["allow_bash"]]
+    allow += ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Edit(/QUESTIONS.md)", "Write(/QUESTIONS.md)"]
+    deny = [f"Read({g})" for g in r.get("deny_read", [])]
+    return j({"permissions": {"allow": allow, "deny": deny, "ask": []}})
+
+
+def build():
+    common_lib = SHARED / "lib" / "guardlib.py"
+    # ---- common
+    common = ROOT / "plugins" / "common"
+    emit(common / ".claude-plugin" / "plugin.json",
+         plugin_json("common", "Lớp chung cho mọi session: guard, secret-scan, prompt-secret-check, audit-log, verify-before-commit, continue-backlog, sensitive-read-block, notify-leader, skill verify."))
+    emit(common / "hooks" / "hooks.json", hooks_json([
+        ("SessionStart", None, "integrity-check"),
+        ("UserPromptSubmit", None, "prompt-secret-check"),
+        ("PreToolUse", "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|Bash", "guard"),
+        ("PreToolUse", "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|Bash", "sensitive-read-block"),
+        ("PreToolUse", "Bash", "verify-before-commit"),
+        ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "secret-scan"),
+        ("PostToolUse", ".*", "audit-log"),
+        ("PostToolUse", "Edit|Write|MultiEdit", "notify-leader"),
+        ("Stop", None, "continue-backlog"),
+        ("Stop", None, "notify-leader"),
+        ("ConfigChange", None, "config-watch"),
+    ]))
+    emit(common / "hooks" / "lib" / "guardlib.py", common_lib.read_text(), True)
+    # ---- roles
+    plugins = [{"name": "common", "source": "./plugins/common",
+                "description": "Lớp chung bắt buộc: guard, secret-scan, audit-log, verify-before-commit, skill verify."}]
+    for key, r in ROLES.items():
+        d = ROOT / "plugins" / f"role-{key}"
+        name = f"role-{key}"
+        plugins.append({"name": name, "source": f"./plugins/{name}", "description": r["description"]})
+        emit(d / ".claude-plugin" / "plugin.json", plugin_json(name, r["description"]))
+        entries = []
+        for h in r["hooks"]:
+            event, matcher, kind = HOOK_BINDINGS[h]
+            matcher = r.get("hook_matchers", {}).get(h, matcher)
+            entries.append((event, matcher, h))
+            if kind == "shared":
+                emit(d / "hooks" / f"{h}.py", (SHARED / f"{h}.py").read_text(), True)
+        emit(d / "hooks" / "hooks.json", hooks_json(entries))
+        emit(d / "hooks" / "lib" / "guardlib.py", common_lib.read_text(), True)
+        scope = {"role": key, "alias": r["alias"], "write": r["write"], "deny_write": r["deny_write"],
+                 "deny_read": r.get("deny_read", []), "deny_commands": r["deny_commands"],
+                 **{k: r[k] for k in ("allow_commands", "deny_ext") if k in r}}
+        emit(d / "scope.json", j(scope))
+        emit(d / "settings.json", role_settings(r))
+        if key in ROLE_MCP:
+            emit(d / ".mcp.json", j({"mcpServers": {n: MCP_SERVERS[n] for n in ROLE_MCP[key]}}))
+        for sname, desc, steps in r["skills"]:
+            emit(d / "skills" / sname / "SKILL.md", skill_md(sname, desc, steps))
+        for sname in r["context_skills"]:
+            emit(d / "skills" / sname / "SKILL.md", context_skill(sname))
+        for sname in COMMUNITY_SKILLS.get(key, []):
+            for f in sorted(p for p in (VENDOR / sname).rglob("*") if p.is_file()):
+                emit(d / "skills" / sname / f.relative_to(VENDOR / sname), f.read_text(encoding="utf-8"))
+        for a in [r["agent"], *r.get("agents_extra", [])]:
+            emit(d / "agents" / f"{a[0]}.md", agent_md(*a))
+    emit(ROOT / ".claude-plugin" / "marketplace.json",
+         j({"name": "guardrails-crew", "owner": {"name": "guardrails-crew maintainers"},
+            "metadata": {"description": "Guardrails và vai trò cho Claude Code", "version": VERSION}, "plugins": plugins}))
+
+
+def main():
+    build()
+    check = "--check" in sys.argv
+    drift = []
+    for path, content in OUT.items():
+        current = path.read_text() if path.exists() else None
+        if current != content:
+            drift.append(path)
+            if not check:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+        if not check and path in EXEC:
+            path.chmod(0o755)
+    for script in list((ROOT / "plugins").glob("*/hooks/*.py")):
+        if not check:
+            script.chmod(0o755)
+    if check and drift:
+        print("File sinh ra đã lệch, chạy lại scripts/dev/build-roles.py:\n" + "\n".join(f"  {p.relative_to(ROOT)}" for p in drift))
+        sys.exit(1)
+    print(f"{'OK' if check else 'Đã sinh'}: {len(OUT)} file, {len(drift)} {'lệch' if check else 'thay đổi'}")
+
+
+main()

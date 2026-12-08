@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/migrations/**)",
+      "Write(/migrations/**)",
+      "Edit(/dbt/**)",
+      "Write(/dbt/**)",
+      "Bash(psql:*)",
+      "Bash(dbt run:*)",
+      "Bash(dbt test:*)",
+      "Bash(dbt compile:*)",
+      "Bash(sqlfluff:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Edit(/QUESTIONS.md)",
+      "Write(/QUESTIONS.md)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

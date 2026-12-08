@@ -1,0 +1,13 @@
+## Quy trình agent (guardrails-crew)
+
+Mọi session có lớp bảo vệ chung (hook guard, secret-scan, audit-log, verify-before-commit). Không tắt, không sửa `.claude/`, không bỏ qua kiểm tra.
+
+1. Lấy việc chưa xong đầu tiên trong `TASKS.md` (dòng `- [ ]`).
+2. Code trên nhánh `agent/<tên-việc>` trong worktree riêng; hook lint chạy sau mỗi lần sửa.
+3. Chạy `/verify`; còn lỗi thì sửa tiếp.
+4. `git add` đúng file liên quan rồi `git commit`; cổng `verify-before-commit` chạy lại toàn bộ kiểm tra.
+5. Đánh dấu `- [x]` trong `TASKS.md`, push lên nhánh `agent/*`, mở Pull Request. Không merge, không push lên main.
+6. Còn việc thì quay lại bước 1.
+
+Việc cần người quyết (đọc file nhạy cảm, yêu cầu mơ hồ, xoá dữ liệu): ghi câu hỏi vào `QUESTIONS.md` (cần gì, cho việc nào, vì sao) rồi chuyển sang việc khác. Không tự đoán, không chờ.
+Cần cấu hình thì đọc `.env.example`, không đọc `.env`.

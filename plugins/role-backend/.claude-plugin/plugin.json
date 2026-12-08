@@ -1,0 +1,12 @@
+{
+  "name": "role-backend",
+  "version": "1.0.0",
+  "description": "Vai trò Backend: viết API, service, migration. Chỉ được sửa backend/**.",
+  "author": {
+    "name": "guardrails-crew"
+  },
+  "keywords": [
+    "guardrails",
+    "claude-code"
+  ]
+}

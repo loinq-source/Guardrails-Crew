@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/reports/security/**)",
+      "Write(/reports/security/**)",
+      "Bash(semgrep:*)",
+      "Bash(gitleaks:*)",
+      "Bash(pip-audit:*)",
+      "Bash(npm audit:*)",
+      "Bash(trivy:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Edit(/QUESTIONS.md)",
+      "Write(/QUESTIONS.md)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

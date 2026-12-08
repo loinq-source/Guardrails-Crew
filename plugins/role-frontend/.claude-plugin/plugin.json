@@ -1,0 +1,12 @@
+{
+  "name": "role-frontend",
+  "version": "1.0.0",
+  "description": "Vai trò Frontend: viết component, trang, client API. Chỉ được sửa frontend/**.",
+  "author": {
+    "name": "guardrails-crew"
+  },
+  "keywords": [
+    "guardrails",
+    "claude-code"
+  ]
+}

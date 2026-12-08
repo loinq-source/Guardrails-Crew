@@ -1,0 +1,19 @@
+# guardrails-crew: ba lớp kiểm tra độc lập (hook Claude, pre-commit, CI). Mọi `rev` khoá theo commit SHA.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 43fae355e6fe4d99d2a7b240a224b85e2903aeb4  # v8.21.2
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: f0b5944bef86f50d875305821a0ab0d8c601e465  # v0.8.4
+    hooks:
+      - id: ruff
+      - id: ruff-format
+  - repo: https://github.com/rhysd/actionlint
+    rev: 5db9d9cde2f3deb5035dea3e45f0a9fff2f29448  # v1.7.4
+    hooks:
+      - id: actionlint
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: 4dcc98ccce605605fd6d5202bf803a8c8bc34e8d  # v1.1.1
+    hooks:
+      - id: zizmor

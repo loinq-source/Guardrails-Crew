@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/docs/specs/**)",
+      "Write(/docs/specs/**)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Edit(/QUESTIONS.md)",
+      "Write(/QUESTIONS.md)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

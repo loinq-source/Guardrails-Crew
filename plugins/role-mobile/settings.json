@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/mobile/**)",
+      "Write(/mobile/**)",
+      "Bash(swiftlint:*)",
+      "Bash(ktlint:*)",
+      "Bash(xcodebuild:*)",
+      "Bash(./gradlew test:*)",
+      "Bash(./gradlew assemble:*)",
+      "Bash(./gradlew lint:*)",
+      "Bash(fastlane beta:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Edit(/QUESTIONS.md)",
+      "Write(/QUESTIONS.md)"
+    ],
+    "deny": [
+      "Read(**/*.jks)",
+      "Read(**/*.keystore)",
+      "Read(**/*.p12)",
+      "Read(**/*.p8)",
+      "Read(**/*.mobileprovision)",
+      "Read(**/keystore.properties)",
+      "Read(**/signing/**)"
+    ],
+    "ask": []
+  }
+}

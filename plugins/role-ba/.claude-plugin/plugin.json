@@ -1,0 +1,12 @@
+{
+  "name": "role-ba",
+  "version": "1.0.0",
+  "description": "Vai trò BA / Product Owner: viết user story, đặc tả từ biên bản họp, phân tích tác động. Chỉ được sửa docs/specs/**.",
+  "author": {
+    "name": "guardrails-crew"
+  },
+  "keywords": [
+    "guardrails",
+    "claude-code"
+  ]
+}

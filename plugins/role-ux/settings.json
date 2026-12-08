@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/frontend/src/styles/**)",
+      "Write(/frontend/src/styles/**)",
+      "Edit(/design/**)",
+      "Write(/design/**)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Edit(/QUESTIONS.md)",
+      "Write(/QUESTIONS.md)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""setup: cài guardrails-crew vào một dự án (chạy từ bản clone ĐÚNG TAG của repo, không tải gì từ internet).
+
+  setup project --roles backend,frontend,qa [--leader @handle] [--marketplace org/guardrails-crew] [--dry-run] [--open-pr]
+  setup project --upgrade <phiên-bản>        nâng cấp (phải đang đứng ở clone đúng tag đó)
+  setup project --uninstall                  gỡ phần đã cài, giữ code dự án
+  setup admin [...]                          cài gói quản trị (chuyển tới install-managed, cần quyền quản trị)
+  setup doctor [...]                         kiểm tra sức khoẻ (chuyển tới doctor)
+
+Chạy lại nhiều lần không hỏng; mọi file bị sửa đều được sao lưu vào .claude/crew-backup/<thời-điểm>/.
+Không đọc, không chép, không tạo secret.
+"""
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import crewlib as c  # noqa: E402
+
+TEMPLATES = c.REPO / "templates"
+HOOK_BASE = "$CLAUDE_PROJECT_DIR/.claude/crew/plugins/common"
+OURS = ".claude/crew/plugins/common/"
+
+
+def vendored_files(roles):
+    """{đường dẫn tương đối trong .claude/crew: file nguồn}"""
+    out = {"VERSION": c.REPO / "VERSION", "managed/deny-rules.json": c.REPO / "managed" / "deny-rules.json",
+           "scripts/crewlib.py": c.REPO / "scripts" / "crewlib.py", "scripts/doctor": c.REPO / "scripts" / "doctor"}
+    dirs = ["common"] + [c.discover_roles()[r]["dir"] for r in roles]
+    for d in dirs:
+        for p in sorted((c.PLUGINS / d).rglob("*")):
+            if p.is_file() and "__pycache__" not in p.parts:
+                out[f"plugins/{p.relative_to(c.PLUGINS).as_posix()}"] = p
+    return out
+
+
+def role_wrapper(role, alias):
+    return f'''#!/usr/bin/env bash
+# guardrails-crew {c.version()}: mở Claude Code theo role {role} (đặt tên session theo role)
+set -euo pipefail
+ROOT="$(cd "$(dirname "${{BASH_SOURCE[0]}}")/../.." && pwd)"
+PLUGIN="$ROOT/.claude/crew/plugins/role-{role}"
+exec "${{CLAUDE_BIN:-claude}}" --plugin-dir "$PLUGIN" --settings "$PLUGIN/settings.json" --name "{role}" "$@"
+'''
+
+
+CC_AUTO = f'''#!/usr/bin/env bash
+# guardrails-crew {c.version()}: mở session tự động trong worktree mới, chế độ quyền "auto"
+# dùng: cc-auto [role] [tham số claude...]
+set -euo pipefail
+ROOT="$(cd "$(dirname "${{BASH_SOURCE[0]}}")/../.." && pwd)"
+python3 "$ROOT/.claude/crew/scripts/doctor" --project "$ROOT" --quick --require-managed \\
+  || {{ echo "doctor không đạt, không bật agent tự động" >&2; exit 1; }}
+extra=()
+if [ -n "${{1:-}}" ] && [ -d "$ROOT/.claude/crew/plugins/role-$1" ]; then
+  extra=(--plugin-dir "$ROOT/.claude/crew/plugins/role-$1" --settings "$ROOT/.claude/crew/plugins/role-$1/settings.json")
+  shift
+fi
+NAME="auto-$(date +%Y%m%d-%H%M)"
+export GUARDRAILS_AUTO=1
+exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode auto --name "$NAME" ${{extra[@]+"${{extra[@]}}"}} "$@"
+'''
+
+
+def merge_settings(root, rep, marketplace, lock_added):
+    path = root / ".claude" / "settings.json"
+    s = c.load_json(path)
+    perms = s.setdefault("permissions", {})
+    deny = perms.setdefault("deny", [])
+    prev = set(lock_added)
+    added = [r for r in c.deny_rules() if r not in deny]
+    deny.extend(added)
+    perms["deny"] = deny
+    hooks = s.setdefault("hooks", {})
+    for event in list(hooks):
+        hooks[event] = [g for g in hooks[event] if not any(OURS in h.get("command", "") for h in g.get("hooks", []))]
+        if not hooks[event]:
+            del hooks[event]
+    for event, groups in c.render_hooks(HOOK_BASE).items():
+        hooks.setdefault(event, []).extend(groups)
+    if marketplace:
+        s.setdefault("extraKnownMarketplaces", {})[c.MARK] = {
+            "source": {"source": "github", "repo": marketplace, "ref": "v" + c.version()}}
+    rep.write(path, c.dumps(s), label=".claude/settings.json")
+    return sorted(prev | set(added))
+
+
+def text_file(root, rep, rel, block, style, label=None):
+    path = root / rel
+    cur = path.read_text() if path.exists() else ""
+    rep.write(path, c.upsert_block(cur, block, style), label=rel)
+
+
+def install(a):
+    root = c.project_root(a.target)
+    if not (root / ".git").exists():
+        raise SystemExit(f"{root} không phải thư mục gốc của repo git")
+    lock_path = root / ".claude" / "crew.lock.json"
+    lock = c.load_json(lock_path)
+    roles = c.resolve_roles(a.roles) if a.roles else lock.get("roles")
+    if not roles:
+        raise SystemExit("cần --roles (ví dụ --roles backend,frontend,qa)")
+    if a.upgrade and a.upgrade.lstrip("v") != c.version():
+        raise SystemExit(f"--upgrade {a.upgrade}: bản clone này là {c.version()}. Checkout đúng tag trước rồi chạy lại")
+    leader = a.leader or lock.get("leader") or "@your-org/leaders"
+    rep = c.Report(a.dry_run, root / ".claude" / "crew-backup" / c.stamp())
+    crew = root / ".claude" / "crew"
+
+    # 1. chép bộ hook/plugin đã khoá phiên bản
+    files = vendored_files(roles)
+    manifest_lines = []
+    for rel, src in files.items():
+        mode = 0o755 if os.access(src, os.X_OK) else 0o644
+        rep.write(crew / rel, src.read_bytes(), mode, label=f".claude/crew/{rel}")
+        manifest_lines.append(f"{c.sha256_file(src)}  {rel}")
+    manifest = "\n".join(manifest_lines) + "\n"
+    rep.write(crew / "MANIFEST.sha256", manifest, label=".claude/crew/MANIFEST.sha256")
+    if crew.exists():
+        for p in sorted(crew.rglob("*")):
+            rel = p.relative_to(crew).as_posix()
+            if p.is_file() and rel not in files and rel != "MANIFEST.sha256" and "__pycache__" not in p.parts:
+                rep.remove(p)
+
+    # 2. settings, crew.json, wrapper
+    added = merge_settings(root, rep, a.marketplace, lock.get("added_deny", []))
+    if not (root / ".claude" / "crew.json").exists():
+        rep.write(root / ".claude" / "crew.json", (TEMPLATES / "crew.json").read_text(), label=".claude/crew.json")
+    bins = {"cc-auto": CC_AUTO}
+    for r in roles:
+        bins[c.discover_roles()[r]["alias"]] = role_wrapper(r, c.discover_roles()[r]["alias"])
+    for name, body in bins.items():
+        rep.write(root / ".claude" / "bin" / name, body, 0o755, label=f".claude/bin/{name}")
+
+    # 3. mẫu cho dự án
+    text_file(root, rep, "CLAUDE.md", (TEMPLATES / "CLAUDE.md.block").read_text(), "html")
+    for name in ("TASKS.md", "QUESTIONS.md"):
+        if not (root / name).exists():
+            rep.write(root / name, (TEMPLATES / name).read_text(), label=name)
+    text_file(root, rep, ".gitignore", (TEMPLATES / "gitignore.block").read_text(), "hash")
+    text_file(root, rep, ".github/CODEOWNERS", (TEMPLATES / "CODEOWNERS.block").read_text().replace("__LEADER__", leader), "hash")
+    pc = root / ".pre-commit-config.yaml"
+    pc_tpl = (TEMPLATES / "pre-commit-config.yaml").read_text()
+    pc_body = "\n".join(pc_tpl.split("\n")[2:])  # bỏ chú thích và dòng repos:
+    cur = pc.read_text() if pc.exists() else None
+    if cur is None:
+        rep.write(pc, pc_tpl, label=".pre-commit-config.yaml")
+    elif c.block_markers("hash")[0] in cur:
+        rep.write(pc, c.upsert_block(cur, pc_body, "hash"), label=".pre-commit-config.yaml")
+    elif cur == pc_tpl:
+        pass
+    elif "repos:" in cur:
+        rep.write(pc, c.upsert_block(cur, pc_body, "hash"), label=".pre-commit-config.yaml (gộp thêm)")
+    else:
+        rep.notes.append(".pre-commit-config.yaml có sẵn nhưng không có `repos:`; hãy tự thêm các hook trong templates/pre-commit-config.yaml")
+    sg = root / ".semgrep.yml"
+    if not sg.exists():
+        rep.write(sg, (TEMPLATES / "semgrep.yml").read_text(), label=".semgrep.yml")
+    wf = root / ".github" / "workflows" / "verify.yml"
+    if not wf.exists():
+        rep.write(wf, (TEMPLATES / "verify.yml").read_text(), label=".github/workflows/verify.yml")
+    elif wf.read_text() != (TEMPLATES / "verify.yml").read_text():
+        rep.notes.append(".github/workflows/verify.yml đã có và khác mẫu; giữ nguyên, hãy so với templates/verify.yml")
+
+    # 4. khoá cài đặt
+    new_lock = {"version": c.version(), "roles": roles, "leader": leader, "added_deny": added,
+                "marketplace": a.marketplace or lock.get("marketplace"), "approved_fingerprint": c.sha_text(manifest),
+                "created_files": sorted(set(lock.get("created_files", [])) | set(rep.created))}
+    rep.write(lock_path, c.dumps(new_lock), label=".claude/crew.lock.json")
+
+    if not a.dry_run and c.shutil.which("pre-commit"):
+        done = subprocess.run(["pre-commit", "install"], cwd=root, capture_output=True, text=True)
+        rep.notes.append("đã chạy pre-commit install" if done.returncode == 0 else "pre-commit install lỗi: " + done.stderr.strip()[:200])
+    elif not a.dry_run:
+        rep.notes.append("chưa có pre-commit; cài và chạy `pre-commit install` để bật lớp git")
+    rep.notes.append("thêm vào PATH: export PATH=\"$PWD/.claude/bin:$PATH\" rồi dùng " + ", ".join(sorted(k for k in bins)))
+    rep.notes.append("chạy `scripts/doctor --project .` (hoặc `setup doctor`) để kiểm tra")
+    rep.print()
+    if a.open_pr and not a.dry_run:
+        open_pr(root, c.version())
+
+
+def open_pr(root, ver):
+    branch = f"chore/guardrails-crew-{ver}"
+    run = lambda *x: subprocess.run(x, cwd=root, capture_output=True, text=True)  # noqa: E731
+    if run("git", "checkout", "-B", branch).returncode:
+        raise SystemExit("không tạo được nhánh")
+    run("git", "add", ".claude", "CLAUDE.md", "TASKS.md", "QUESTIONS.md", ".gitignore", ".github", ".pre-commit-config.yaml")
+    done = run("git", "commit", "-m", f"chore: cài guardrails-crew {ver}")
+    print(done.stdout.strip() or done.stderr.strip())
+    if run("git", "push", "-u", "origin", branch).returncode == 0:
+        pr = run("gh", "pr", "create", "--title", f"chore: cài guardrails-crew {ver}", "--body",
+                 "Cài bộ guardrails-crew vào dự án. Leader duyệt trước khi merge.")
+        print(pr.stdout.strip() or pr.stderr.strip())
+    else:
+        print("không push được; nhánh đã tạo cục bộ, hãy push và mở PR thủ công")
+
+
+def uninstall(a):
+    root = c.project_root(a.target)
+    lock = c.load_json(root / ".claude" / "crew.lock.json")
+    if not lock:
+        raise SystemExit("không thấy .claude/crew.lock.json; chưa cài hoặc đã gỡ")
+    rep = c.Report(a.dry_run, root / ".claude" / "crew-backup" / c.stamp())
+    sp = root / ".claude" / "settings.json"
+    s = c.load_json(sp)
+    if s:
+        for event in list(s.get("hooks", {})):
+            s["hooks"][event] = [g for g in s["hooks"][event] if not any(OURS in h.get("command", "") for h in g.get("hooks", []))]
+            if not s["hooks"][event]:
+                del s["hooks"][event]
+        if not s.get("hooks"):
+            s.pop("hooks", None)
+        added = set(lock.get("added_deny", []))
+        if "permissions" in s:
+            s["permissions"]["deny"] = [r for r in s["permissions"].get("deny", []) if r not in added]
+            if not s["permissions"]["deny"]:
+                s["permissions"].pop("deny")
+            if s["permissions"] in ({}, {"ask": []}):
+                s.pop("permissions")
+        s.get("extraKnownMarketplaces", {}).pop(c.MARK, None)
+        if not s.get("extraKnownMarketplaces", True):
+            s.pop("extraKnownMarketplaces")
+        rep.write(sp, c.dumps(s), label=".claude/settings.json (đã bỏ phần guardrails-crew)")
+    for rel, style in (("CLAUDE.md", "html"), (".gitignore", "hash"), (".github/CODEOWNERS", "hash"), (".pre-commit-config.yaml", "hash")):
+        p = root / rel
+        if p.exists() and c.block_markers(style)[0] in p.read_text():
+            rep.write(p, c.remove_block(p.read_text(), style), label=rel + " (đã bỏ khối guardrails-crew)")
+    rep.remove(root / ".claude" / "crew")
+    for p in sorted((root / ".claude" / "bin").glob("cc-*")) if (root / ".claude" / "bin").exists() else []:
+        rep.remove(p)
+    for rel in ("crew.json", "crew.lock.json"):
+        rep.remove(root / ".claude" / rel)
+    sgf = root / ".semgrep.yml"
+    if sgf.exists() and ".semgrep.yml" in lock.get("created_files", []) and sgf.read_text() == (TEMPLATES / "semgrep.yml").read_text():
+        rep.remove(sgf)
+    pcf = root / ".pre-commit-config.yaml"
+    if pcf.exists() and ".pre-commit-config.yaml" in lock.get("created_files", []) and pcf.read_text() == (TEMPLATES / "pre-commit-config.yaml").read_text():
+        rep.remove(pcf)
+    wf = root / ".github" / "workflows" / "verify.yml"
+    if wf.exists() and ".github/workflows/verify.yml" in lock.get("created_files", []) and wf.read_text() == (TEMPLATES / "verify.yml").read_text():
+        rep.remove(wf)
+    rep.notes.append("nếu đã bật pre-commit, chạy `pre-commit uninstall` để gỡ hook git")
+    rep.notes.append("giữ nguyên TASKS.md, QUESTIONS.md, code dự án và thư mục .claude/crew-backup/")
+    rep.print()
+
+
+def main():
+    argv = sys.argv[1:]
+    here = Path(__file__).resolve().parent
+    if argv and argv[0] in ("admin", "doctor"):
+        target = here / ("install-managed" if argv[0] == "admin" else "doctor")
+        os.execv(sys.executable, [sys.executable, str(target), *argv[1:]])
+    if argv and argv[0] == "project":
+        argv = argv[1:]
+    ap = argparse.ArgumentParser(prog="setup project", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--target", help="thư mục dự án (mặc định: thư mục hiện tại)")
+    ap.add_argument("--roles", help="danh sách role, ví dụ backend,frontend,qa (hoặc cc-be,cc-fe)")
+    ap.add_argument("--leader", help="người/nhóm sở hữu trong CODEOWNERS, ví dụ @org/leaders")
+    ap.add_argument("--marketplace", help="org/guardrails-crew để gợi ý thành viên cài plugin")
+    ap.add_argument("--upgrade", metavar="PHIÊN-BẢN")
+    ap.add_argument("--uninstall", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ thay đổi gì")
+    ap.add_argument("--open-pr", action="store_true", help="tạo nhánh, commit và mở Pull Request (cần gh)")
+    a = ap.parse_args(argv)
+    uninstall(a) if a.uninstall else install(a)
+
+
+main()

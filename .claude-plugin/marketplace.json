@@ -1,0 +1,87 @@
+{
+  "name": "guardrails-crew",
+  "owner": {
+    "name": "guardrails-crew maintainers"
+  },
+  "metadata": {
+    "description": "Guardrails và vai trò cho Claude Code",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "common",
+      "source": "./plugins/common",
+      "description": "Lớp chung bắt buộc: guard, secret-scan, audit-log, verify-before-commit, skill verify."
+    },
+    {
+      "name": "role-backend",
+      "source": "./plugins/role-backend",
+      "description": "Vai trò Backend: viết API, service, migration. Chỉ được sửa backend/**."
+    },
+    {
+      "name": "role-frontend",
+      "source": "./plugins/role-frontend",
+      "description": "Vai trò Frontend: viết component, trang, client API. Chỉ được sửa frontend/**."
+    },
+    {
+      "name": "role-mobile",
+      "source": "./plugins/role-mobile",
+      "description": "Vai trò Mobile: viết màn hình, build bản thử. Chỉ được sửa mobile/**; không phát hành lên store."
+    },
+    {
+      "name": "role-qa",
+      "source": "./plugins/role-qa",
+      "description": "Vai trò QA/Tester: viết test, tái hiện lỗi, kịch bản e2e. Chỉ được sửa file test."
+    },
+    {
+      "name": "role-devops",
+      "source": "./plugins/role-devops",
+      "description": "Vai trò DevOps/SRE: workflow CI, hạ tầng, Dockerfile. Chỉ xem trước thay đổi hạ tầng, không áp dụng."
+    },
+    {
+      "name": "role-security",
+      "source": "./plugins/role-security",
+      "description": "Vai trò Security: rà soát, quét lỗ hổng. Không sửa code; chỉ ghi báo cáo vào reports/security/**."
+    },
+    {
+      "name": "role-dba",
+      "source": "./plugins/role-dba",
+      "description": "Vai trò DBA/Data engineer: migration, pipeline dữ liệu. Chỉ DB dev bằng tài khoản chỉ đọc, không đụng prod."
+    },
+    {
+      "name": "role-lead",
+      "source": "./plugins/role-lead",
+      "description": "Vai trò Tech lead/Reviewer: review PR, kiến trúc, ghi chú phát hành. Chỉ sửa docs/adr/** và CHANGELOG.md; không merge."
+    },
+    {
+      "name": "role-ba",
+      "source": "./plugins/role-ba",
+      "description": "Vai trò BA / Product Owner: viết user story, đặc tả từ biên bản họp, phân tích tác động. Chỉ được sửa docs/specs/**."
+    },
+    {
+      "name": "role-ux",
+      "source": "./plugins/role-ux",
+      "description": "Vai trò UI/UX Designer: review thiết kế, đồng bộ token, viết ux-copy. Chỉ được sửa frontend/src/styles/** và design/**."
+    },
+    {
+      "name": "role-da",
+      "source": "./plugins/role-da",
+      "description": "Vai trò Data analyst: phân tích SQL chỉ đọc, dựng dashboard, ghi định nghĩa chỉ số. Chỉ được sửa analytics/**."
+    },
+    {
+      "name": "role-doc",
+      "source": "./plugins/role-doc",
+      "description": "Vai trò Tech writer: tài liệu API, hướng dẫn người dùng, changelog. Chỉ được sửa docs/** và README*; không ghi file code."
+    },
+    {
+      "name": "role-pm",
+      "source": "./plugins/role-pm",
+      "description": "Vai trò PM / Scrum master: báo cáo sprint, tóm tắt standup, nhật ký rủi ro. Chỉ được sửa docs/reports/**."
+    },
+    {
+      "name": "role-cs",
+      "source": "./plugins/role-cs",
+      "description": "Vai trò Support / CS: phân loại ticket, tra lỗi đã biết, soạn câu trả lời. Không ghi repo; dữ liệu cá nhân bị che."
+    }
+  ]
+}

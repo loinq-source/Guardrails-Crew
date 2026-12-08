@@ -1,0 +1,5 @@
+# Cấu hình agent và bộ role do leader sở hữu; PR đụng vào đây bắt buộc leader duyệt.
+/.claude/ __LEADER__
+/.github/workflows/ __LEADER__
+/.pre-commit-config.yaml __LEADER__
+/.github/CODEOWNERS __LEADER__

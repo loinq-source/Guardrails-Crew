@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/tests/**)",
+      "Write(/tests/**)",
+      "Edit(/e2e/**)",
+      "Write(/e2e/**)",
+      "Edit(**/*.test.*)",
+      "Write(**/*.test.*)",
+      "Edit(**/*.spec.*)",
+      "Write(**/*.spec.*)",
+      "Edit(**/test_*.py)",
+      "Write(**/test_*.py)",
+      "Edit(**/*_test.py)",
+      "Write(**/*_test.py)",
+      "Edit(**/__tests__/**)",
+      "Write(**/__tests__/**)",
+      "Edit(**/conftest.py)",
+      "Write(**/conftest.py)",
+      "Bash(pytest:*)",
+      "Bash(python3 -m pytest:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npx playwright test:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm test:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Edit(/QUESTIONS.md)",
+      "Write(/QUESTIONS.md)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

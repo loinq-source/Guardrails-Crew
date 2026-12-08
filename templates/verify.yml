@@ -1,0 +1,24 @@
+name: verify
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
+      - name: pre-commit (Gitleaks, Ruff, actionlint, zizmor)
+        run: |
+          python -m pip install pre-commit==4.0.1
+          pre-commit run --all-files --show-diff-on-failure
+      - name: Kiểm tra toàn vẹn bộ hook guardrails-crew
+        run: python3 .claude/crew/plugins/common/skills/verify/scripts/verify.py --all

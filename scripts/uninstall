@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""uninstall: gỡ guardrails-crew khỏi dự án (giữ code dự án và bản sao lưu). Tương đương `setup project --uninstall`."""
+import os
+import sys
+from pathlib import Path
+
+setup = Path(__file__).resolve().parent / "setup"
+os.execv(sys.executable, [sys.executable, str(setup), "project", "--uninstall", *sys.argv[1:]])

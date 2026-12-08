@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""install-managed: cài gói quản trị (managed settings + hook bắt buộc) vào thư mục hệ thống chỉ đọc.
+
+  sudo scripts/install-managed [--dir DIR] [--dry-run] [--remove]
+
+Chạy một lần cho mỗi máy hoặc image container chạy agent. Cần quyền quản trị (hoặc --dir tới thư mục bạn sở hữu).
+Ghi dấu vân tay (MANIFEST.sha256 + FINGERPRINT) của bộ hook đã duyệt rồi đặt tất cả thành chỉ đọc.
+Không đụng tới phần dự án, không đọc/tạo secret, không tải gì từ internet.
+"""
+import argparse
+import os
+import shutil
+import stat
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import crewlib as c  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir", help="thư mục managed (mặc định theo hệ điều hành)")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--remove", action="store_true", help="gỡ gói quản trị")
+    a = ap.parse_args()
+    target = Path(a.dir) if a.dir else c.default_managed_dir()
+    if not a.dir and not a.dry_run and os.geteuid() != 0:
+        raise SystemExit(f"cần quyền quản trị để ghi vào {target}: chạy lại bằng sudo (hoặc dùng --dir)")
+    rep = c.Report(a.dry_run)
+    if a.remove:
+        if target.exists() and not a.dry_run:
+            for p in target.rglob("*"):
+                p.chmod(p.stat().st_mode | stat.S_IWUSR) if not p.is_symlink() else None
+            target.chmod(target.stat().st_mode | stat.S_IWUSR)
+        rep.remove(target)
+        rep.print()
+        return
+
+    if target.exists() and not a.dry_run:  # cài lại: mở khoá ghi tạm thời
+        for p in [target, *target.rglob("*")]:
+            if not p.is_symlink():
+                p.chmod(p.stat().st_mode | stat.S_IWUSR)
+    hooks_src = c.PLUGINS / "common" / "hooks"
+    files = {f"hooks/{n}.py": hooks_src / f"{n}.py" for n in c.MANAGED_HOOKS}
+    files["hooks/lib/guardlib.py"] = hooks_src / "lib" / "guardlib.py"
+    manifest_lines = []
+    for rel, src in files.items():
+        rep.write(target / rel, src.read_bytes(), 0o555, label=str(target / rel))
+        manifest_lines.append(f"{c.sha256_file(src)}  {rel}")
+    manifest = "\n".join(manifest_lines) + "\n"
+
+    base = f"{target}"
+    settings = (c.REPO / "managed" / "managed-settings.template.json").read_text()
+    data = c.json.loads(settings)
+    data["permissions"]["deny"] = c.deny_rules()
+    data["hooks"] = c.render_hooks(base, only=c.MANAGED_HOOKS)
+    rep.write(target / "managed-settings.json", c.dumps(data), 0o444, label=str(target / "managed-settings.json"))
+    manifest_lines.append(f"{c.sha256_file(target / 'managed-settings.json') if not a.dry_run else '-'}  managed-settings.json")
+    manifest = "\n".join(manifest_lines) + "\n"
+    rep.write(target / "MANIFEST.sha256", manifest, 0o444, label=str(target / "MANIFEST.sha256"))
+    rep.write(target / "FINGERPRINT", c.sha_text(manifest), 0o444, label=str(target / "FINGERPRINT"))
+    if not a.dry_run:
+        for d in [target, *[p for p in target.rglob("*") if p.is_dir()]]:
+            d.chmod(0o555)
+    rep.notes.append(f"dấu vân tay bộ hook: {c.sha_text(manifest)}")
+    rep.notes.append("Trong container, gắn thư mục này ở chế độ chỉ đọc và chạy agent bằng user không phải root")
+    rep.print()
+
+
+main()

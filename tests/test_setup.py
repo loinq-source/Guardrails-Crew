@@ -1,0 +1,147 @@
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from harness import HookCase, ROOT, make_project
+
+SCRIPTS = ROOT / "scripts"
+
+
+def run(script, *args, cwd=None, env=None):
+    return subprocess.run([sys.executable, str(SCRIPTS / script), *args], capture_output=True, text=True, cwd=cwd,
+                          env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
+
+
+def unlock(path):
+    for p in [Path(path), *Path(path).rglob("*")]:
+        if not p.is_symlink() and p.exists():
+            p.chmod(p.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR if p.is_dir() else p.stat().st_mode | stat.S_IWUSR)
+
+
+class SetupFlowTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp, self.root = make_project("main")
+        self.addCleanup(self._tmp.cleanup)
+        self.managed = Path(tempfile.mkdtemp()) / "managed"
+        self.addCleanup(lambda: (unlock(self.managed.parent), __import__("shutil").rmtree(self.managed.parent, ignore_errors=True)))
+
+    def setup(self, *a):
+        return run("setup", "project", "--target", self.root, *a)
+
+    def snapshot(self):
+        return {str(p.relative_to(self.root)): p.read_bytes() for p in Path(self.root).rglob("*")
+                if p.is_file() and ".git/" not in str(p) and "crew-backup" not in str(p)}
+
+    def test_dry_run_changes_nothing(self):
+        before = self.snapshot()
+        res = self.setup("--roles", "backend,frontend,qa", "--dry-run")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("Tạo mới", res.stdout)
+        self.assertEqual(before, self.snapshot())
+
+    def test_install_idempotent_doctor_and_uninstall(self):
+        pre = Path(self.root, "CLAUDE.md")
+        pre.write_text("# Dự án\nghi chú riêng\n")
+        Path(self.root, ".claude").mkdir()
+        Path(self.root, ".claude", "settings.json").write_text(json.dumps(
+            {"permissions": {"deny": ["Bash(foo:*)"]}, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}]}}))
+        res = self.setup("--roles", "backend,frontend,qa", "--leader", "@org/leads")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        for rel in [".claude/crew/MANIFEST.sha256", ".claude/crew/plugins/common/hooks/guard.py", ".claude/crew/plugins/role-backend/scope.json",
+                    ".claude/bin/cc-be", ".claude/bin/cc-fe", ".claude/bin/cc-qa", ".claude/bin/cc-auto", "TASKS.md", "QUESTIONS.md",
+                    ".pre-commit-config.yaml", ".github/workflows/verify.yml", ".github/CODEOWNERS", ".claude/crew.lock.json", ".claude/crew.json"]:
+            self.assertTrue(Path(self.root, rel).exists(), rel)
+        self.assertFalse(Path(self.root, ".claude/crew/plugins/role-devops").exists(), "chỉ chép role được chọn")
+        self.assertTrue(os.access(Path(self.root, ".claude/bin/cc-be"), os.X_OK))
+        self.assertIn("ghi chú riêng", pre.read_text())
+        self.assertIn("guardrails-crew", pre.read_text())
+        self.assertIn("@org/leads", Path(self.root, ".github/CODEOWNERS").read_text())
+        settings = json.loads(Path(self.root, ".claude/settings.json").read_text())
+        self.assertIn("Bash(foo:*)", settings["permissions"]["deny"])
+        cmds = [h["command"] for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]]
+        self.assertIn("echo mine", cmds, "giữ hook có sẵn của dự án")
+        self.assertTrue(any("guard.py" in c for c in cmds))
+        self.assertNotIn(self._secret_marker(), json.dumps(settings))
+
+        snap = self.snapshot()
+        again = self.setup("--roles", "backend,frontend,qa", "--leader", "@org/leads")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("Không có gì thay đổi", again.stdout)
+        self.assertEqual(snap, self.snapshot(), "chạy lại không đổi gì")
+
+        # doctor: chưa có managed thì chỉ cảnh báo; có managed thì đạt
+        doc = run("doctor", "--project", self.root, "--quick", "--managed-dir", str(self.managed))
+        self.assertEqual(doc.returncode, 0, doc.stdout)
+        im = run("install-managed", "--dir", str(self.managed))
+        self.assertEqual(im.returncode, 0, im.stdout + im.stderr)
+        doc = run("doctor", "--project", self.root, "--quick", "--require-managed", "--managed-dir", str(self.managed))
+        self.assertEqual(doc.returncode, 0, doc.stdout)
+        self.assertIn("phải chặn: cat .env", doc.stdout)
+
+        # sửa hook trong dự án -> doctor báo lỗi
+        guard = Path(self.root, ".claude/crew/plugins/common/hooks/guard.py")
+        guard.write_text("import sys\nsys.exit(0)\n")
+        bad = run("doctor", "--project", self.root, "--quick", "--managed-dir", str(self.managed))
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("[FAIL] dấu vân tay", bad.stdout)
+        # chạy lại setup khôi phục đúng bản
+        self.assertEqual(self.setup("--roles", "backend,frontend,qa", "--leader", "@org/leads").returncode, 0)
+        self.assertEqual(run("doctor", "--project", self.root, "--quick", "--managed-dir", str(self.managed)).returncode, 0)
+
+        un = run("uninstall", "--target", self.root)
+        self.assertEqual(un.returncode, 0, un.stderr)
+        self.assertFalse(Path(self.root, ".claude/crew").exists())
+        self.assertFalse(Path(self.root, ".claude/bin/cc-be").exists())
+        settings = json.loads(Path(self.root, ".claude/settings.json").read_text())
+        self.assertEqual(settings["permissions"]["deny"], ["Bash(foo:*)"])
+        self.assertEqual([h["command"] for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]], ["echo mine"])
+        self.assertNotIn("guardrails-crew", pre.read_text())
+        self.assertIn("ghi chú riêng", pre.read_text())
+        self.assertTrue(Path(self.root, "TASKS.md").exists(), "giữ file dữ liệu của dự án")
+        self.assertTrue(list(Path(self.root, ".claude/crew-backup").iterdir()), "có bản sao lưu")
+
+    def _secret_marker(self):
+        return "BEGIN PRIVATE KEY"
+
+    def test_managed_install_is_readonly_and_fingerprinted(self):
+        res = run("install-managed", "--dir", str(self.managed))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        settings = json.loads((self.managed / "managed-settings.json").read_text())
+        self.assertTrue(settings["sandbox"]["enabled"])
+        self.assertEqual(settings["permissions"]["ask"], [])
+        self.assertIn("Read(**/.env)", settings["permissions"]["deny"])
+        self.assertIn("guard.py", json.dumps(settings["hooks"]))
+        self.assertTrue(all(h["command"].endswith("|| exit 2") for gs in settings["hooks"].values() for g in gs for h in g["hooks"]))
+        self.assertFalse(os.access(self.managed / "hooks" / "guard.py", os.W_OK))
+        self.assertTrue((self.managed / "FINGERPRINT").read_text().strip())
+
+    def test_managed_requires_admin_without_dir(self):
+        if os.geteuid() == 0:
+            self.skipTest("đang chạy bằng root")
+        res = run("install-managed")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("quyền quản trị", res.stderr + res.stdout)
+
+    def test_bad_inputs(self):
+        self.assertNotEqual(self.setup("--roles", "khong-co").returncode, 0)
+        self.assertNotEqual(self.setup().returncode, 0, "thiếu --roles")
+        self.assertNotEqual(self.setup("--roles", "backend", "--upgrade", "9.9.9").returncode, 0)
+        res = run("setup", "project", "--target", "/tmp", "--roles", "backend")
+        self.assertNotEqual(res.returncode, 0)
+
+    def test_setup_never_touches_secrets(self):
+        Path(self.root, ".env").write_text("TOKEN=real-looking-value\n")
+        self.assertEqual(self.setup("--roles", "backend").returncode, 0)
+        self.assertEqual(Path(self.root, ".env").read_text(), "TOKEN=real-looking-value\n")
+        for p in Path(self.root, ".claude").rglob("*"):
+            if p.is_file():
+                self.assertNotIn("real-looking-value", p.read_text(errors="ignore"))
+
+
+if __name__ == "__main__":
+    unittest.main()
