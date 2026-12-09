@@ -1,12 +1,38 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import socket
 import sys
+import urllib.request
 import webbrowser
 from pathlib import Path
 
 from .server import serve
 from .team import DEPTS, Team
+
+
+def free_port(want: int) -> int:
+    """Dùng cổng yêu cầu nếu rảnh, không thì lấy một cổng bất kỳ còn trống."""
+    for port in (want, 0):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return s.getsockname()[1]
+            except OSError:
+                continue
+    raise SystemExit("không tìm được cổng trống")
+
+
+def alive(project: Path) -> str | None:
+    """URL của đội đang chạy cho dự án này (nếu có và còn trả lời)."""
+    try:
+        url = json.loads((project / ".crewhub" / "server.json").read_text())["url"]
+        urllib.request.urlopen(url + "/api/state", timeout=2).read()
+        return url
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def main() -> int:
@@ -18,13 +44,23 @@ def main() -> int:
     ap.add_argument("--mode", default="acceptEdits", help="permission-mode của claude cho thành viên (mặc định acceptEdits)")
     ap.add_argument("--no-open", action="store_true", help="không tự mở trình duyệt")
     a = ap.parse_args()
+    project = Path(a.project).resolve()
+    running = alive(project)
+    if running:
+        print(f"Đã có đội đang chạy cho dự án này tại {running}")
+        if not a.no_open:
+            webbrowser.open(running)
+        return 0
+    a.port = free_port(a.port)
     try:
-        team = Team(Path(a.project), a.team, f"http://127.0.0.1:{a.port}", a.model, a.mode)
+        team = Team(project, a.team, f"http://127.0.0.1:{a.port}", a.model, a.mode)
     except (RuntimeError, ValueError) as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         return 2
     srv = serve(team, a.port)
     url = f"http://localhost:{a.port}"
+    info = project / ".crewhub" / "server.json"
+    info.write_text(json.dumps({"pid": os.getpid(), "url": url, "team": a.team}))
     print(f"Đội {a.team} sẵn sàng tại {url}  (Ctrl+C để dừng)")
     if not a.no_open:
         webbrowser.open(url)
@@ -34,6 +70,7 @@ def main() -> int:
         pass
     finally:
         team.stop()
+        info.unlink(missing_ok=True)
     return 0
 
 

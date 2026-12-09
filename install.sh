@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Cài Crew Hub như một ứng dụng độc lập: chép ứng dụng vào ~/.local/share/crewhub và tạo lệnh `crewhub`.
+# Không chạm vào ~/.claude hay bất kỳ dự án nào.
+#   ./install.sh                cài (hoặc cập nhật)
+#   ./install.sh --uninstall    gỡ
+#   curl -fsSL https://raw.githubusercontent.com/loinq-source/Guardrails-Crew/main/install.sh | bash
+set -euo pipefail
+
+REPO="${CREWHUB_REPO:-https://github.com/loinq-source/Guardrails-Crew.git}"
+HOME_DIR="${CREWHUB_HOME:-$HOME/.local/share/crewhub}"
+BIN_DIR="${CREWHUB_BIN:-$HOME/.local/bin}"
+uninstall=0
+for a in "$@"; do case "$a" in
+  --uninstall) uninstall=1 ;;
+  *) echo "Không hiểu tuỳ chọn: $a" >&2; exit 2 ;; esac; done
+
+if [ "$uninstall" = 1 ]; then
+  rm -rf "$HOME_DIR"
+  [ -f "$BIN_DIR/crewhub" ] && grep -q "crewhub-managed" "$BIN_DIR/crewhub" && rm -f "$BIN_DIR/crewhub"
+  echo "Đã gỡ Crew Hub (worktree và nhánh crew/* trong các dự án vẫn còn, tự xoá bằng git nếu cần)."; exit 0
+fi
+
+need() { command -v "$1" >/dev/null 2>&1 || { echo "Thiếu '$1': $2" >&2; exit 1; }; }
+need python3 "cài Python 3 (python.org hoặc brew install python)"
+need git "cài git"
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || { echo "Cần Python 3.9 trở lên" >&2; exit 1; }
+command -v claude >/dev/null 2>&1 || { echo "Chưa có Claude Code (lệnh 'claude'). Cài theo https://docs.claude.com/claude-code rồi chạy lại." >&2; exit 1; }
+
+src=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -d "$(dirname "${BASH_SOURCE[0]}")/crewhub" ]; then
+  src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+if [ -z "$src" ]; then
+  tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+  git clone -q --depth 1 "$REPO" "$tmp/src"; src="$tmp/src"
+fi
+
+mkdir -p "$HOME_DIR" "$BIN_DIR"
+rm -rf "$HOME_DIR/app"; mkdir -p "$HOME_DIR/app"
+cp -R "$src/crewhub" "$HOME_DIR/app/crewhub"
+find "$HOME_DIR/app" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+[ -f "$src/VERSION" ] && cp "$src/VERSION" "$HOME_DIR/VERSION"
+
+cat > "$BIN_DIR/crewhub" <<SH
+#!/usr/bin/env bash
+# crewhub-managed
+export PYTHONPATH="$HOME_DIR/app\${PYTHONPATH:+:\$PYTHONPATH}"
+exec python3 -m crewhub "\$@"
+SH
+chmod +x "$BIN_DIR/crewhub"
+
+echo "Đã cài Crew Hub $(cat "$HOME_DIR/VERSION" 2>/dev/null || true)"
+echo "  lệnh:   $BIN_DIR/crewhub"
+case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Lưu ý: $BIN_DIR chưa nằm trong PATH; thêm vào ~/.zshrc: export PATH=\"$BIN_DIR:\$PATH\"" ;; esac
+echo "Dùng: cd <dự án git đã có commit> && crewhub dev   (mở giao diện web của đội)"
