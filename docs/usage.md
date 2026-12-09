@@ -2,26 +2,35 @@
 
 ## Thành viên: mở Claude Code theo vai trò
 
-Lệnh cài đã tạo sẵn các lệnh `cc-*` trong `~/.local/bin`, nên chỉ cần gõ. Đứng trong dự án đã cài (bản local) hoặc ở bất kỳ đâu (bản public). Nếu máy báo `command not found`, `~/.local/bin` chưa có trong `PATH`: thêm `export PATH="$HOME/.local/bin:$PATH"` vào `~/.zshrc` rồi mở terminal mới (lệnh cài cũng hỏi giúp việc này khi chạy trực tiếp trên terminal).
+Làm theo 3 bước (đã [cài](install.md) xong):
 
-Rồi mở bằng lệnh của vai trò bạn: (dùng lệnh teminal)
+**Bước 1.** Mở terminal. Bản local: `cd` vào dự án đã cài. Bản public: đứng ở đâu cũng được.
 
+**Bước 2.** Gõ lệnh của vai trò bạn:
 
-| Vai trò            | Lệnh    | Vai trò             | Lệnh     |
-| --------------------- | ---------- | ---------------------- | ----------- |
-| Backend             | `cc-be`  | BA / Product Owner   | `cc-ba`   |
-| Frontend            | `cc-fe`  | UI/UX Designer       | `cc-ux`   |
-| Mobile              | `cc-mb`  | Data analyst         | `cc-da`   |
-| QA / Tester         | `cc-qa`  | Tech writer          | `cc-doc`  |
-| DevOps / SRE        | `cc-ops` | PM / Scrum master    | `cc-pm`   |
-| Security            | `cc-sec` | Support / CS         | `cc-cs`   |
-| DBA / Data engineer | `cc-db`  | Tech lead / Reviewer | `cc-lead` |
+| Vai trò | Lệnh | Vai trò | Lệnh |
+| --- | --- | --- | --- |
+| Backend | `cc-be` | BA / Product Owner | `cc-ba` |
+| Frontend | `cc-fe` | UI/UX Designer | `cc-ux` |
+| Mobile | `cc-mb` | Data analyst | `cc-da` |
+| QA / Tester | `cc-qa` | Tech writer | `cc-doc` |
+| DevOps / SRE | `cc-ops` | PM / Scrum master | `cc-pm` |
+| Security | `cc-sec` | Support / CS | `cc-cs` |
+| DBA / Data engineer | `cc-db` | Tech lead / Reviewer | `cc-lead` |
 
-Mỗi lệnh mở Claude Code với đúng quyền của vai trò. Tắt session là hết hiệu lực, không ảnh hưởng người khác. Bạn có thể thêm tham số cho `claude`, ví dụ `cc-be --resume`.
+**Bước 3.** Làm việc như bình thường. Tắt session là hết hiệu lực, không ảnh hưởng người khác. Có thể thêm tham số cho `claude`, ví dụ `cc-be --resume`.
 
-Dùng ứng dụng (không có terminal)? Xem [Dùng trong ứng dụng](app.md): lệnh `/crew:be`, `/crew:qa`...
+### Báo `command not found`
 
-Cách khác: trong Claude Code gõ `/plugin marketplace add <org>/guardrails-crew`, rồi `/plugin install role-backend@guardrails-crew`.
+`~/.local/bin` chưa có trong `PATH`. Thêm một dòng vào `~/.zshrc` rồi mở terminal mới:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+### Không có terminal?
+
+Dùng ứng dụng: xem [Dùng trong ứng dụng](app.md) (lệnh `/crew:be`, `/crew:qa`...). Cách khác: trong Claude Code gõ `/plugin marketplace add loinq-source/Guardrails-Crew`, rồi `/plugin install role-backend@guardrails-crew`.
 
 ### Khi đang làm việc
 

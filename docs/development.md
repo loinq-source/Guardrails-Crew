@@ -10,7 +10,7 @@ python3 scripts/dev/build-roles.py --check   # báo file sinh ra bị lệch (CI
 python3 -m unittest discover -s tests        # chạy toàn bộ test
 ```
 
-Khi chạy test cần các công cụ ở [Cài đặt](install.md#cần-chuẩn-bị) trong `PATH` (test dùng gitleaks thật).
+Khi chạy test cần các công cụ ở [Cài đặt](install.md#bước-1-chuẩn-bị) trong `PATH` (test dùng gitleaks thật).
 
 ## Cấu trúc
 
