@@ -95,7 +95,9 @@ def main():
     want = sum(len(g["hooks"]) for groups in c.common_hooks().values() for g in groups)
     check("PASS" if len(ours) == want else "FAIL", "hook chung có trong .claude/settings.json", f"{len(ours)}/{want}")
     check("PASS" if all(cmd.rstrip().endswith("|| exit 2") for cmd in ours) and ours else "FAIL", 'mọi hook ở chế độ "lỗi thì chặn"')
-    check("PASS" if not settings.get("permissions", {}).get("ask") else "FAIL", 'không có quy tắc "phải hỏi"')
+    ask = settings.get("permissions", {}).get("ask") or []
+    check("FAIL" if ask else "PASS", 'không có quy tắc "phải hỏi"',
+          f"{len(ask)} quy tắc có sẵn trong .claude/settings.json của dự án (không phải do Crew thêm); chuyển sang permissions.deny hoặc xoá" if ask else "")
     missing = [r for r in c.deny_rules(("secrets", "agent_config", "destructive")) if r not in settings.get("permissions", {}).get("deny", [])]
     check("FAIL" if missing else "PASS", "quy tắc cấm trong settings", f"thiếu {len(missing)}" if missing else "")
     for role in lock.get("roles", []):

@@ -1,6 +1,7 @@
 {
   "role": "backend",
   "alias": "cc-be",
+  "group": "dev",
   "write": [
     "backend/**"
   ],

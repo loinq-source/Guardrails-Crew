@@ -1,6 +1,6 @@
 {
   "name": "role-ux",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Vai trò UI/UX Designer: review thiết kế, đồng bộ token, viết ux-copy. Chỉ được sửa frontend/src/styles/** và design/**.",
   "author": {
     "name": "guardrails-crew"

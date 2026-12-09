@@ -134,6 +134,60 @@ class SetupFlowTests(unittest.TestCase):
         res = run("setup", "project", "--target", "/tmp", "--roles", "backend")
         self.assertNotEqual(res.returncode, 0)
 
+    def test_existing_ask_rules_warned_kept_and_doctor_explains(self):
+        settings = Path(self.root, ".claude", "settings.json")
+        settings.parent.mkdir(exist_ok=True)
+        settings.write_text(json.dumps({"permissions": {"ask": ["Bash(gcloud:*)"]}}))
+        res = self.setup("--roles", "backend")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("CẢNH BÁO", res.stdout)
+        self.assertIn("permissions.ask", res.stdout)
+        self.assertEqual(json.loads(settings.read_text())["permissions"]["ask"], ["Bash(gcloud:*)"])
+        doc = run("doctor", "--project", self.root)
+        self.assertRegex(doc.stdout, r"\[FAIL\] không có quy tắc \"phải hỏi\".*không phải do Crew thêm")
+
+    def _cc_auto(self, *args):
+        """Chạy cc-auto với doctor và tmux giả; trả về các lệnh tmux đã được gọi."""
+        self.assertEqual(self.setup("--roles", "backend,qa,ba").returncode, 0)
+        root = Path(self.root)
+        doctor = root / ".claude" / "crew" / "scripts" / "doctor"
+        unlock(doctor)
+        doctor.write_text("raise SystemExit(0)\n")
+        log = root / "tmux.log"
+        log.unlink(missing_ok=True)
+        fake = root / "fake-tmux"
+        fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+        fake.chmod(0o755)
+        env = {**os.environ, "TMUX_BIN": str(fake), "CC_AUTO_STAGGER": "0"}
+        res = subprocess.run([str(root / ".claude" / "bin" / "cc-auto"), *args], capture_output=True, text=True, env=env, cwd=root)
+        return res, log.read_text().splitlines() if log.exists() else []
+
+    def test_cc_auto_groups_open_one_session_per_role(self):
+        res, calls = self._cc_auto("--dev")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual([c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()], ["backend", "qa"])
+        self.assertTrue(all("cc-auto" in c for c in calls[:2]))
+        self.assertTrue(calls[-1].startswith("attach"))
+        res, calls = self._cc_auto("--ndv")
+        self.assertEqual([c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()], ["ba"])
+        res, calls = self._cc_auto("--all")
+        self.assertEqual([c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()], ["backend", "qa", "ba"])
+
+    def test_cc_auto_group_needs_tmux_and_installed_roles(self):
+        self.assertEqual(self.setup("--roles", "backend").returncode, 0)
+        root = Path(self.root)
+        doctor = root / ".claude" / "crew" / "scripts" / "doctor"
+        unlock(doctor)
+        doctor.write_text("raise SystemExit(0)\n")
+        run_auto = lambda *a, **e: subprocess.run([str(root / ".claude" / "bin" / "cc-auto"), *a], capture_output=True, text=True,
+                                                  env={**os.environ, **e}, cwd=root)
+        res = run_auto("--ndv")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("không có vai trò", res.stderr)
+        res = run_auto("--dev", TMUX_BIN="khong-co-tmux-nay")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("cần tmux", res.stderr)
+
     def test_setup_never_touches_secrets(self):
         Path(self.root, ".env").write_text("TOKEN=real-looking-value\n")
         self.assertEqual(self.setup("--roles", "backend").returncode, 0)

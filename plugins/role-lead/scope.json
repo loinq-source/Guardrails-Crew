@@ -1,6 +1,7 @@
 {
   "role": "lead",
   "alias": "cc-lead",
+  "group": "dev",
   "write": [
     "docs/adr/**",
     "CHANGELOG.md"

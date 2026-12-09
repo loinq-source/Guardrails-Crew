@@ -1,6 +1,7 @@
 {
   "role": "ba",
   "alias": "cc-ba",
+  "group": "ndv",
   "write": [
     "docs/specs/**"
   ],

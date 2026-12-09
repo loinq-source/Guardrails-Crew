@@ -1,6 +1,6 @@
 {
   "name": "role-da",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Vai trò Data analyst: phân tích SQL chỉ đọc, dựng dashboard, ghi định nghĩa chỉ số. Chỉ được sửa analytics/**.",
   "author": {
     "name": "guardrails-crew"

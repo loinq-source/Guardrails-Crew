@@ -43,7 +43,12 @@ Agent tự lấy việc trong `TASKS.md`, làm, commit và mở Pull Request. Ch
    ```bash
    cc-auto            # chỉ lớp bảo vệ chung
    cc-auto backend    # kèm vai trò backend
+   cc-auto --all      # mỗi vai trò đã cài một session riêng
+   cc-auto --dev      # chỉ các vai trò viết code (backend, frontend, mobile, qa, devops, security, dba, lead)
+   cc-auto --ndv      # chỉ các vai trò không viết code (ba, ux, da, doc, pm, cs)
    ```
+
+   Với `--all`, `--dev`, `--ndv`, mỗi vai trò đã cài (trong `crew.lock.json`) được mở trong **một cửa sổ tmux riêng** và một worktree riêng `auto-<vai-trò>-<ngày-giờ>`; quyền của từng agent vẫn chỉ là quyền của vai trò đó, không gộp lại. Cần cài `tmux`. Chuyển cửa sổ bằng `Ctrl-b n`, thoát mà vẫn để agent chạy bằng `Ctrl-b d`. Lưu ý: nhiều agent cùng đọc `TASKS.md` có thể nhận trùng một việc, và chi phí nhân lên theo số vai trò; nên ghi rõ việc nào của vai trò nào.
 
    `cc-auto` chạy `doctor` trước (không đạt thì không chạy), tạo worktree mới `auto-<ngày-giờ>` và bật chế độ quyền "auto".
 3. Giao việc: *"Làm lần lượt các việc trong TASKS.md theo quy trình trong CLAUDE.md"*.

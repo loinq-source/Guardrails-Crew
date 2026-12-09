@@ -168,7 +168,7 @@ def build():
                 emit(d / "hooks" / f"{h}.py", (SHARED / f"{h}.py").read_text(), True)
         emit(d / "hooks" / "hooks.json", hooks_json(entries))
         emit(d / "hooks" / "lib" / "guardlib.py", common_lib.read_text(), True)
-        scope = {"role": key, "alias": r["alias"], "write": r["write"], "deny_write": r["deny_write"],
+        scope = {"role": key, "alias": r["alias"], "group": "ndv" if key in ROLES_NOCODE else "dev", "write": r["write"], "deny_write": r["deny_write"],
                  "deny_read": r.get("deny_read", []), "deny_commands": r["deny_commands"],
                  **{k: r[k] for k in ("allow_commands", "deny_ext") if k in r}}
         emit(d / "scope.json", j(scope))

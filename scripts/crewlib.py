@@ -29,13 +29,14 @@ def default_managed_dir() -> Path:
 
 
 def discover_roles() -> dict:
-    """{tên: {alias, dir}} đọc từ scope.json của từng plugin role."""
+    """{tên: {alias, dir, group}} đọc từ scope.json của từng plugin role."""
     roles = {}
     for d in sorted(PLUGINS.glob("role-*")):
         scope = d / "scope.json"
         if scope.is_file():
             data = json.loads(scope.read_text())
-            roles[data.get("role", d.name[5:])] = {"alias": data.get("alias", "cc-" + d.name[5:]), "dir": d.name}
+            roles[data.get("role", d.name[5:])] = {"alias": data.get("alias", "cc-" + d.name[5:]), "dir": d.name,
+                                                   "group": data.get("group", "dev")}
     return roles
 
 

@@ -1,6 +1,7 @@
 {
   "role": "pm",
   "alias": "cc-pm",
+  "group": "ndv",
   "write": [
     "docs/reports/**"
   ],

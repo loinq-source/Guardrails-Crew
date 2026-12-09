@@ -1,6 +1,6 @@
 {
   "name": "role-mobile",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Vai trò Mobile: viết màn hình, build bản thử. Chỉ được sửa mobile/**; không phát hành lên store.",
   "author": {
     "name": "guardrails-crew"

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+- `cc-auto --all|--dev|--ndv`: mở mỗi vai trò đã cài một session tự động riêng trong tmux (worktree riêng, quyền hẹp theo vai trò). `scope.json` của vai trò có thêm trường `group` (`dev` hoặc `ndv`).
+
+- `setup` cảnh báo ngay khi dự án có sẵn quy tắc `permissions.ask` (giữ nguyên, không tự sửa); `doctor` nói rõ mục FAIL này do file của dự án và cách xử lý. Thêm mục tương ứng trong `docs/troubleshooting.md`.
+
 ## 1.5.0
 
 - `scripts/update` (và `/crew:update` trong ứng dụng): tự tìm tag `vX.Y.Z` mới nhất, cập nhật cả bản local và public giữ nguyên vai trò đã cài; có `--check`, `--dry-run`; không hạ phiên bản.

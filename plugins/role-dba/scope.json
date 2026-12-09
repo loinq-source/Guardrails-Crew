@@ -1,6 +1,7 @@
 {
   "role": "dba",
   "alias": "cc-db",
+  "group": "dev",
   "write": [
     "migrations/**",
     "dbt/**"

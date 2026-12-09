@@ -1,6 +1,7 @@
 {
   "role": "doc",
   "alias": "cc-doc",
+  "group": "ndv",
   "write": [
     "docs/**",
     "README*"

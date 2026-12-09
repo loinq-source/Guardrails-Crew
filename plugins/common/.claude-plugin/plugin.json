@@ -1,6 +1,6 @@
 {
   "name": "common",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Lớp chung cho mọi session: guard, secret-scan, prompt-secret-check, audit-log, verify-before-commit, continue-backlog, sensitive-read-block, notify-leader, skill verify.",
   "author": {
     "name": "guardrails-crew"

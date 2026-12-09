@@ -1,6 +1,7 @@
 {
   "role": "security",
   "alias": "cc-sec",
+  "group": "dev",
   "write": [
     "reports/security/**"
   ],

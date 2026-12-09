@@ -1,6 +1,7 @@
 {
   "role": "cs",
   "alias": "cc-cs",
+  "group": "ndv",
   "write": [],
   "deny_write": [],
   "deny_read": [
