@@ -178,6 +178,33 @@ class SetupFlowTests(unittest.TestCase):
             self.assertEqual(res.returncode, 2, flag)
             self.assertIn("--all", res.stderr)
 
+    def test_cc_auto_bypasses_permissions_only_after_risk_accepted(self):
+        self.assertEqual(self.setup("--roles", "backend,qa").returncode, 0)
+        root = Path(self.root)
+        doctor = root / ".claude" / "crew" / "scripts" / "doctor"
+        unlock(doctor)
+        doctor.write_text("raise SystemExit(0)\n")
+        log = root / "claude.log"
+        fake = root / "fake-claude"
+        fake.write_text(f'#!/bin/sh\nprintf "%s FULL=%s\\n" "$*" "$CREW_FULL_ACCESS" >> "{log}"\n')
+        fake.chmod(0o755)
+        auto = str(root / ".claude" / "bin" / "cc-auto")
+        consent = root / "accepted"
+        env = {**os.environ, "CLAUDE_BIN": str(fake), "CREW_CONSENT": str(consent)}
+        for target in ("ky-thuat", "backend"):
+            subprocess.run([auto, target], capture_output=True, text=True, env=env, cwd=root, check=True)
+            out = log.read_text()
+            self.assertIn("--permission-mode auto", out)
+            self.assertIn("FULL=\n", out)
+            log.unlink()
+        consent.write_text("{}")
+        for target in ("ky-thuat", "backend"):
+            subprocess.run([auto, target], capture_output=True, text=True, env=env, cwd=root, check=True)
+            out = log.read_text()
+            self.assertIn("--permission-mode bypassPermissions", out)
+            self.assertIn("FULL=1", out)
+            log.unlink()
+
     def test_cc_auto_department_menu_launches_leader_with_prompt_and_plugin(self):
         self.assertEqual(self.setup("--roles", "backend,qa,ba").returncode, 0)
         root = Path(self.root)

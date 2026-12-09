@@ -37,6 +37,12 @@ def is_auto() -> bool:
     return os.environ.get("GUARDRAILS_AUTO") == "1"
 
 
+def full_access() -> bool:
+    """Người dùng đã chấp nhận rủi ro: agent được đọc/ghi ngoài project như người dùng máy.
+    File nhạy cảm, lệnh phá huỷ, merge và push nhánh bảo vệ vẫn bị chặn."""
+    return os.environ.get("CREW_FULL_ACCESS") == "1"
+
+
 def project_root(event: dict | None = None) -> str:
     base = os.environ.get("CLAUDE_PROJECT_DIR") or (event or {}).get("cwd") or os.getcwd()
     return os.path.realpath(base)
@@ -192,6 +198,13 @@ SENSITIVE_PATTERNS = [
     r"(^|/)credentials(\.json)?$",
     r"(^|/)service[-_]?account[^/]*\.json$",
     r"(^|/)proc/[^/]+/environ$",
+    r"(^|/)Library/Keychains(/|$)",
+    r"(^|/)\.config/(gh|op|rclone|stripe|doctl|heroku|hub|glab-cli)(/|$)",
+    r"(^|/)\.(password-store|vault-token|boto|s3cfg|gem/credentials|bitcoin|electrum|ethereum/keystore)(/|$)?",
+    r"(^|/)wallet\.dat$",
+    r"(^|/)(Login Data|Cookies|Web Data|key[34]\.db|logins\.json|cookies\.sqlite|Local State)(-journal)?$",
+    r"(^|/)Library/(Application Support|Cookies)/(Google/Chrome|Chromium|BraveSoftware|Microsoft Edge|Firefox|com\.apple\.Safari)(/|$)",
+    r"(^|/)Library/Safari(/|$)",
 ]
 SENSITIVE_RES = [re.compile(p, re.IGNORECASE) for p in SENSITIVE_PATTERNS]
 SENSITIVE_GLOB_CANDIDATES = [".env", ".env.local", ".env.production", ".env.staging", ".env.development",
@@ -257,6 +270,8 @@ def within(path: str, base: str) -> bool:
 
 
 def inside_project(abs_path: str, root: str) -> bool:
+    if full_access():
+        return True
     return within(abs_path, root) or any(within(abs_path, extra) for extra in extra_allowed_roots())
 
 
@@ -525,6 +540,30 @@ def commit_all_flag(args: list[str]) -> bool:
     return False
 
 
+SECRET_CMD_RES = [(re.compile(p, re.IGNORECASE), why) for p, why in [
+    (r"^security\s+(-\S+\s+)*(find-\w*-?password|dump-keychain|export|find-identity|list-keychains)\b", "Keychain macOS"),
+    (r"^gh\s+(-\S+\s+)*auth\s+(token|status\b.*(-t|--show-token))", "token GitHub"),
+    (r"^git\s+(-\S+\s+)*credential\s+(fill|approve|reject)\b", "git credential"),
+    (r"^(pass|gopass)\s+(show|-c|otp)\b|^op\s+(read|item\s+get|inject|run)\b|^bw\s+(get|unlock|export)\b", "trình quản lý mật khẩu"),
+    (r"^gcloud\s+.*auth\s+(print-access-token|print-identity-token|application-default\s+print)", "token Google Cloud"),
+    (r"^aws\s+(configure\s+(get|export)|sts\s+get-(session|federation)-token|ssm\s+get-parameters?\b.*--with-decryption|secretsmanager\s+get-secret-value)", "khoá AWS"),
+    (r"^kubectl\s+.*(config\s+view\s+.*--raw|get\s+secrets?\b.*-o)", "secret Kubernetes"),
+    (r"^(vault\s+(kv\s+get|read|token)|az\s+account\s+get-access-token|doctl\s+auth\s+init)", "kho bí mật"),
+]]
+
+
+def pending_reviews(root: str) -> list[str]:
+    """Nhánh nhân viên đã xong nhưng leader chưa đánh giá (trạng thái do crew-dispatch ghi)."""
+    clean = lambda v, d: re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get(v, d)) or d
+    path = os.path.join(root, ".claude", "crew-state", f"review-{clean('CREW_RUN', 'manual')}-{clean('CREW_DEPT', 'none')}.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    return [b for b, v in data.items() if isinstance(v, dict) and v.get("status") == "pending"] if isinstance(data, dict) else []
+
+
 def sensitive_tokens(seg: str, redirect_only: bool = False) -> list[str]:
     text = seg
     if redirect_only:
@@ -548,6 +587,8 @@ def sensitive_tokens(seg: str, redirect_only: bool = False) -> list[str]:
 
 def outside_tokens(seg: str, root: str, cwd: str) -> list[str]:
     hits = []
+    if full_access():
+        return hits
     for tok in TOKEN_SPLIT.split(seg):
         if not tok or not (tok.startswith(("/", "~", "..")) or "/../" in tok):
             continue
@@ -608,6 +649,11 @@ def _segment_problem(seg: str, root: str, cwd: str, depth: int):
         return ("cấm in toàn bộ biến môi trường (set)", False)
     if head == "compgen" and "-e" in args:
         return ("cấm liệt kê biến môi trường", False)
+
+    # --- lệnh lấy bí mật
+    for rx, why in SECRET_CMD_RES:
+        if rx.search(" ".join([head, *args])):
+            return (f"cấm lấy token, mật khẩu hoặc khoá ({why})", False)
 
     # --- shell lồng nhau
     if head in SHELLS and "-c" in args:
@@ -903,6 +949,11 @@ def scope_check(scope: dict, event: dict, mode: str):
         for seg in segs:
             gp = git_parts(strip_wrappers(words_of(seg))[0])
             seg_norm = "git " + gp[1] + " " + " ".join(gp[2]) if gp else seg
+            if scope.get("require_review") and any(re.search(p, x) for p in scope["require_review"] for x in (seg, seg_norm)):
+                waiting = pending_reviews(root)
+                if waiting:
+                    return (f"role {role}: còn nhánh nhân viên chưa được đánh giá ({', '.join(waiting)}). Chạy "
+                            f"`crew-dispatch review <nhánh> <dat|khong-dat> \"<lý do + đề xuất tối ưu>\"` cho từng nhánh rồi làm tiếp", False)
             if scope.get("deny_commands") and any(re.search(p, x) for p in scope["deny_commands"] for x in (seg, seg_norm)):
                 return (f"role {role}: lệnh bị cấm cho role này: {seg[:80]}", False)
             if deny_read:

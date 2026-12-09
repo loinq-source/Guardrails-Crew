@@ -128,6 +128,67 @@ print("Đã viết xong done.txt")
         self.assertIn("done.txt", git("show", "--stat", branch, cwd=self.proj).stdout)
         self.assertFalse((self.proj / "done.txt").exists(), "không đụng vào cây làm việc chính")
 
+    def test_member_runs_without_permission_prompts_only_after_risk_accepted(self):
+        def mode(env=None):
+            r = self.dispatch("run", "backend", "việc", env=env)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            argv = json.loads(self.log.read_text().splitlines()[-1])["argv"]
+            return argv[argv.index("--permission-mode") + 1]
+        self.assertEqual(mode({"CREW_CONSENT": str(self.work / "khong-co")}), "auto")
+        consent = self.work / "accepted"
+        consent.write_text("{}")
+        self.assertEqual(mode({"CREW_CONSENT": str(consent)}), "bypassPermissions")
+
+    def test_finished_member_must_be_reviewed_by_leader_before_merge_or_pr(self):
+        self.env["CREW_DEPT"] = "ky-thuat"
+        r = self.dispatch("run", "backend", "thêm endpoint")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        branch = [ln for ln in r.stdout.splitlines() if ln.startswith("Nhánh:")][0].split()[1]
+        self.assertIn("crew-dispatch review " + branch, r.stdout)
+        self.assertEqual(self.dispatch("pending").stdout.split(), [branch])
+        guard = [sys.executable, str(Path(__file__).resolve().parents[1] / "plugins" / "dept-leader" / "hooks" / "scope-guard.py")]
+        env = {**self.env, "CREW_DEPT": "ky-thuat", "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(self.proj)}
+
+        def hook(cmd):
+            ev = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(self.proj), "session_id": "t"}
+            return subprocess.run(guard, input=json.dumps(ev), capture_output=True, text=True, env=env, cwd=self.proj)
+        for cmd in ("git merge --no-ff " + branch, "gh pr create --title x --body y"):
+            res = hook(cmd)
+            self.assertEqual(res.returncode, 2, cmd)
+            self.assertIn("chưa được đánh giá", res.stderr)
+        self.assertNotIn("chưa được đánh giá", hook("git merge --abort").stderr)
+        stop = [sys.executable, str(Path(__file__).resolve().parents[1] / "plugins" / "dept-leader" / "hooks" / "review-gate.py")]
+
+        def stopping(active=False, auto="1"):
+            ev = {"hook_event_name": "Stop", "cwd": str(self.proj), "session_id": "t", "stop_hook_active": active}
+            return subprocess.run(stop, input=json.dumps(ev), capture_output=True, text=True, cwd=self.proj,
+                                  env={**env, "GUARDRAILS_AUTO": auto})
+        self.assertEqual(stopping().returncode, 2)
+        self.assertIn(branch, stopping().stderr)
+        self.assertEqual(stopping(active=True).returncode, 0)  # đã nhắc một lần thì không kẹt vòng lặp
+        self.assertEqual(stopping(auto="0").returncode, 0)
+        self.assertEqual(self.dispatch("review", branch, "dat", "ngắn").returncode, 2)  # thiếu đề xuất tối ưu
+        self.assertEqual(self.dispatch("review", branch, "tam-duoc", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
+        self.assertEqual(self.dispatch("review", "agent/khong-co", "dat", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
+        self.assertEqual(self.dispatch("review", branch, "dat", "Đạt; đề xuất: thêm index cho cột email").returncode, 0)
+        self.assertEqual(self.dispatch("pending").returncode, 0)
+        self.assertEqual(stopping().returncode, 0)
+        for cmd in ("git merge --no-ff " + branch, "gh pr create --title x --body y"):
+            self.assertNotIn("chưa được đánh giá", hook(cmd).stderr, cmd)
+        self.assertEqual(self.dispatch("review", branch, "dat", "Đạt; đề xuất: thêm index cho cột email", env={"CREW_ROLE": "backend"}).returncode, 4)
+
+    def test_leader_and_every_role_ship_the_review_and_handover_skills(self):
+        plugins = Path(__file__).resolve().parents[1] / "plugins"
+        for name in ("assign-work", "evaluate-staff-work", "retry-with-new-approach", "open-pull-request"):
+            text = (plugins / "dept-leader" / "skills" / name / "SKILL.md").read_text()
+            self.assertIn(f"name: {name}", text)
+        self.assertIn("crew-dispatch review", (plugins / "dept-leader" / "skills" / "evaluate-staff-work" / "SKILL.md").read_text())
+        roles = sorted(p for p in plugins.glob("role-*"))
+        self.assertGreaterEqual(len(roles), 14)
+        for role in roles:
+            self.assertIn("ĐỀ XUẤT TỐI ƯU", (role / "skills" / "handover-to-leader" / "SKILL.md").read_text(), role.name)
+        self.assertIn("review-gate", (plugins / "dept-leader" / "hooks" / "hooks.json").read_text())
+
     def test_rejects_bad_role_task_and_missing_install(self):
         for args in (("run", "hacker", "x"), ("run", "dba", "x"), ("run", "../x", "x"), ("run", "backend", ""), ("run", "backend", "x" * 9000), ("run", "backend")):
             with self.subTest(args=args):

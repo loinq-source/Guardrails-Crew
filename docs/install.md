@@ -19,7 +19,7 @@ Lệnh cài **tự cài các công cụ còn thiếu** (gitleaks, ruff, actionli
 ## Cài một lệnh
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.9.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.10.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
 Khi chạy, lệnh hỏi bạn chọn **một trong hai kiểu cài**:
@@ -52,13 +52,13 @@ Các tuỳ chọn có thể nối vào cuối lệnh:
 
 Lệnh luôn cài đúng một **tag** (bản đã duyệt). Nếu bản clone không đúng tag, nó từ chối chạy. Nó không tải gì khác từ mạng và không tạo hay đọc secret.
 
-Lệnh bắt đầu bằng `rm -rf ~/.gc` nên chạy lại bao nhiêu lần cũng được (lỗi "destination path already exists" sẽ không xảy ra) và là cách nâng cấp: đổi `v1.9.0` thành tag mới rồi chạy lại. Chỉ muốn chạy lại bản đã tải thì dùng thẳng `~/.gc/scripts/install --roles ...`.
+Lệnh bắt đầu bằng `rm -rf ~/.gc` nên chạy lại bao nhiêu lần cũng được (lỗi "destination path already exists" sẽ không xảy ra) và là cách nâng cấp: đổi `v1.10.0` thành tag mới rồi chạy lại. Chỉ muốn chạy lại bản đã tải thì dùng thẳng `~/.gc/scripts/install --roles ...`.
 
 Muốn gõ ngắn hơn nữa? Thêm hàm `crew` vào `~/.zshrc` một lần:
 
 ```bash
 crew() {
-  local tag="${CREW_TAG:-v1.9.0}" dir="$HOME/.guardrails-crew-$tag"
+  local tag="${CREW_TAG:-v1.10.0}" dir="$HOME/.guardrails-crew-$tag"
   [ -d "$dir" ] || git clone -q --depth 1 -b "$tag" https://github.com/loinq-source/Guardrails-Crew "$dir" || return 1
   "$dir/scripts/install" --target "$PWD" "$@"
 }
@@ -119,7 +119,7 @@ Giữ nguyên các vai trò đã cài. Thêm `--scope local|public` để chỉ 
 Muốn cập nhật thủ công từ một tag cụ thể: checkout tag đó rồi
 
 ```bash
-scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.9.0
+scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.10.0
 scripts/setup doctor --project /đường/dẫn/dự-án
 ```
 

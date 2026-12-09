@@ -72,3 +72,13 @@ Chọn phòng xong, `cc-auto` hỏi mở bằng **ứng dụng Claude** (mặc �
 Với ứng dụng, `cc-auto` tạo worktree `.claude/worktrees/auto-<mã-phòng>-<ngày-giờ>` (tên phòng hiện trong thanh bên), ghi `.claude/settings.local.json` trong worktree (`GUARDRAILS_AUTO=1`, `CREW_DEPT`, `CREW_RUN`) rồi mở liên kết `claude://code/new?folder=...&q=...`. Ứng dụng sẽ hỏi xác nhận thư mục và điền sẵn chỉ dẫn của trưởng phòng; bạn nhập task sau "Task của tôi:" rồi bấm gửi.
 
 Giới hạn (do ứng dụng, không có tham số tương ứng): không tự đặt tên "dự án" hay tạo sẵn nhiều session trong ứng dụng; nhân viên vẫn chạy nền qua `crew-dispatch`. Trong ứng dụng không áp dụng plugin `dept-leader` và `--permission-mode auto`, nên trưởng phòng chỉ bị các hook chung của dự án giữ; muốn ràng buộc đầy đủ thì mở bằng terminal. `--all` chỉ mở bằng terminal (tmux).
+
+## Đánh giá bắt buộc của leader
+
+Nhân viên làm xong phải viết báo cáo bàn giao gửi leader, gồm cả đề xuất tối ưu. Mỗi nhánh nhân viên tự động ở trạng thái "chờ đánh giá". Leader đánh giá từng nhánh bằng `crew-dispatch review <nhánh> <dat|khong-dat> "<lý do + đề xuất tối ưu>"`; `crew-dispatch pending` cho biết còn nhánh nào. Còn nhánh chưa đánh giá thì hook chặn `git merge` và `gh pr create`. Đề xuất đáng làm thì leader giao lại nhân viên; phần còn lại ghi vào PR cho người dùng. Đây là ép bằng hook, không chỉ bằng chỉ dẫn; nội dung đánh giá có tốt hay không vẫn tuỳ leader.
+
+## Chế độ toàn quyền (bypassPermissions)
+
+Lúc cài, tool hiện điều khoản rủi ro. Gõ `dong y` (hoặc `install --accept-risk`) thì ghi `~/.claude/crew-risk-accepted`; từ đó `cc-auto` và các nhân sự chạy không hỏi quyền, đọc/ghi được ngoài thư mục dự án và dùng được MCP của vai trò (QA mở web dự án bằng Playwright để thử tính năng vừa sửa). Chưa đồng ý thì vẫn chạy chế độ `auto`; `claude` thường không đổi.
+
+Vẫn bị hook chặn: đọc token, mật khẩu, khoá (`.env`, `.ssh`, `.aws`, Keychain, hồ sơ trình duyệt, ví tiền mã hoá), lệnh lấy bí mật (`security find-*`, `gh auth token`, `op read`, `aws configure get`, `gcloud auth print-access-token`...), xoá đệ quy, force push, `gh pr merge`, push main. Đây là danh sách chặn theo mẫu, không tuyệt đối: dữ liệu nhạy cảm (ví dụ bảng kê ngân hàng) nằm trong file đặt tên tuỳ ý có thể không bị nhận ra. Thu hồi: xoá `~/.claude/crew-risk-accepted`.

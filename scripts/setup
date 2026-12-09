@@ -67,6 +67,8 @@ ROOT="$(cd "$(dirname "${{BASH_SOURCE[0]}}")/../.." && pwd)"
 python3 "$ROOT/.claude/crew/scripts/doctor" --project "$ROOT" --quick --require-managed \\
   || {{ echo "doctor không đạt, không bật agent tự động" >&2; exit 1; }}
 DISPATCH="$ROOT/.claude/crew/scripts/crew-dispatch"
+PERM=auto; FULL=""
+if [ -f "${{CREW_CONSENT:-$HOME/.claude/crew-risk-accepted}}" ]; then PERM=bypassPermissions; FULL=1; fi
 MODE=""
 args=()
 for a in "$@"; do
@@ -118,10 +120,14 @@ if [ -n "$slug" ]; then
       WT="$ROOT/.claude/worktrees/$NAME"
       git -C "$ROOT" worktree add -q -b "worktree-$NAME" "$WT" || {{ echo "không tạo được worktree $WT" >&2; exit 1; }}
       mkdir -p "$WT/.claude"
-      python3 - "$WT/.claude/settings.local.json" "$slug" "$NAME-$$" "$ROOT/.claude/bin" <<'PY'
+      python3 - "$WT/.claude/settings.local.json" "$slug" "$NAME-$$" "$ROOT/.claude/bin" "$FULL" <<'PY'
 import json, sys
-path, dept, run, bindir = sys.argv[1:5]
-json.dump({{"env": {{"GUARDRAILS_AUTO": "1", "CREW_DEPT": dept, "CREW_RUN": run, "PATH": bindir + ":" + __import__("os").environ["PATH"]}}}}, open(path, "w"), indent=2)
+path, dept, run, bindir, full = sys.argv[1:6]
+conf = {{"env": {{"GUARDRAILS_AUTO": "1", "CREW_DEPT": dept, "CREW_RUN": run, "PATH": bindir + ":" + __import__("os").environ["PATH"]}}}}
+if full:
+    conf["env"]["CREW_FULL_ACCESS"] = "1"
+    conf["permissions"] = {{"defaultMode": "bypassPermissions"}}
+json.dump(conf, open(path, "w"), indent=2)
 PY
       URL="$(python3 - "$WT" "$PROMPT" <<'PY'
 import sys, urllib.parse
@@ -134,8 +140,8 @@ PY
       exit 0
     fi
   fi
-  export GUARDRAILS_AUTO=1 CREW_DEPT="$slug" CREW_RUN="$NAME-$$" PATH="$ROOT/.claude/bin:$PATH"
-  exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode auto --name "$NAME" \
+  export GUARDRAILS_AUTO=1 ${{FULL:+CREW_FULL_ACCESS=1}} CREW_DEPT="$slug" CREW_RUN="$NAME-$$" PATH="$ROOT/.claude/bin:$PATH"
+  exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode "$PERM" --name "$NAME" \
     --plugin-dir "$ROOT/.claude/crew/plugins/dept-leader" --settings "$ROOT/.claude/crew/plugins/dept-leader/settings.json" \
     --append-system-prompt "$PROMPT" "$@"
 fi
@@ -147,8 +153,8 @@ if [ -n "${{1:-}}" ] && [ -d "$ROOT/.claude/crew/plugins/role-$1" ]; then
   shift
 fi
 NAME="auto${{role:+-$role}}-$(date +%Y%m%d-%H%M)"
-export GUARDRAILS_AUTO=1
-exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode auto --name "$NAME" ${{extra[@]+"${{extra[@]}}"}} "$@"
+export GUARDRAILS_AUTO=1 ${{FULL:+CREW_FULL_ACCESS=1}}
+exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode "$PERM" --name "$NAME" ${{extra[@]+"${{extra[@]}}"}} "$@"
 '''
 
 

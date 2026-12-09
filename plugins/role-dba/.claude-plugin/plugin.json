@@ -1,6 +1,6 @@
 {
   "name": "role-dba",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Vai trò DBA/Data engineer: migration, pipeline dữ liệu. Chỉ DB dev bằng tài khoản chỉ đọc, không đụng prod.",
   "author": {
     "name": "guardrails-crew"

@@ -10,5 +10,9 @@
     "^(npm|pnpm|yarn)\\s+publish\\b|^(twine|poetry|flit|uv)\\s+(upload|publish)\\b|^cargo\\s+publish\\b",
     "^gh\\b.*\\bpr\\s+merge\\b",
     "^git\\s+(-\\S+\\s+)*push\\b.*--(follow-)?tags"
+  ],
+  "require_review": [
+    "^git\\s+(-\\S+\\s+)*merge\\b(?!.*--abort)",
+    "^gh\\b.*\\bpr\\s+create\\b"
   ]
 }

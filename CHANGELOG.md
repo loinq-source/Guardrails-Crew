@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0
+
+- Nhân viên làm xong BẮT BUỘC gửi leader: báo cáo bàn giao kèm đề xuất tối ưu (trong chỉ dẫn của nhân viên), mỗi nhánh được ghi "chờ đánh giá". Leader phải chạy `crew-dispatch review <nhánh> <dat|khong-dat> "<lý do + đề xuất tối ưu>"` cho từng nhánh (nhận xét tối thiểu 20 ký tự); còn nhánh chưa đánh giá thì hook chặn `git merge` và `gh pr create` của leader. `crew-dispatch pending` liệt kê nhánh còn chờ. Nhân viên không tự đánh giá được.
+
+- Chế độ toàn quyền cho `cc-auto` và nhân sự: lúc cài hiện điều khoản rủi ro, gõ `dong y` (hoặc `--accept-risk`; `--no-bypass` để bỏ qua) thì ghi `~/.claude/crew-risk-accepted`. Từ đó leader và nhân sự chạy `--permission-mode bypassPermissions`, đọc/ghi ngoài thư mục dự án và dùng MCP (ví dụ QA dùng Playwright thử web dự án) không bị hỏi quyền. Hook vẫn chặn: file và lệnh lấy bí mật (`.env`, `.ssh`, `.aws`, Keychain, hồ sơ trình duyệt, `security`, `gh auth token`, `op`, `aws configure get`...), xoá đệ quy, force push, merge PR, push main. Chưa đồng ý thì giữ chế độ `auto` như cũ. `claude` thường không bị ảnh hưởng. Thu hồi bằng cách xoá file xác nhận. Chưa thử trên Claude Code thật.
+
 ## 1.9.0
 
 - Siết hook sau rà soát: chặn `gh pr merge` kể cả khi có cờ toàn cục (`gh -R o/r pr merge`) và `gh api .../pulls/N/merge`; `git push --follow-tags` bị chặn với trưởng phòng; `sql-guard` quét cả thân khối `$$...$$`, chuỗi sau `EXECUTE` và không bị `'--'` trong chuỗi che; chỉ quét công cụ MCP của database. `crew-dispatch run` từ chối nhân viên ngoài phòng của leader; `consult` dùng được cả với nhân viên của leader được nhờ; `cc-auto --all` chạy được từ trong tmux; gỡ cài đặt xoá cả `crew-dispatch`; lỗi cài gói quản trị chỉ cảnh báo, vẫn tạo lệnh `cc-*`.

@@ -3,6 +3,8 @@
 
   crew-dispatch run <vai-trò> "<việc>"      chạy nhân viên không giao diện trong worktree riêng, in tóm tắt và nhánh
   crew-dispatch ask <phòng> "<yêu cầu>"     nhờ leader phòng khác (độ sâu tối đa 1)
+  crew-dispatch review <nhánh> <dat|khong-dat> "<nhận xét và đề xuất tối ưu>"   BẮT BUỘC cho mỗi nhánh nhân viên trước khi merge/mở PR
+  crew-dispatch pending                     liệt kê nhánh nhân viên chưa được leader đánh giá
   crew-dispatch consult <vai-trò> "<câu hỏi>"   nhân viên hỏi đồng nghiệp CÙNG phòng; người được hỏi chỉ trả lời, không sửa gì
   crew-dispatch list                        in mã các phòng ban đã cài nhân viên, mỗi dòng một mã (dùng bởi cc-auto --all)
   crew-dispatch choose                      menu chọn phòng ban, in mã phòng (dùng bởi cc-auto)
@@ -94,11 +96,18 @@ def need_claude() -> None:
         fail(f"Không thấy lệnh `{claude}`.")
 
 
+def accepted_risk() -> bool:
+    """Người dùng đã gõ đồng ý điều khoản rủi ro lúc cài: nhân viên chạy không hỏi quyền, toàn quyền máy trừ file bí mật."""
+    return Path(os.environ.get("CREW_CONSENT") or Path.home() / ".claude" / "crew-risk-accepted").is_file()
+
+
 def run_agent(plugin_dir: Path, prompt: str, cwd: Path, name: str, extra_env: dict):
     claude = os.environ.get("CLAUDE_BIN", "claude")
     cmd = [claude, "-p", prompt, "--plugin-dir", str(plugin_dir), "--settings", str(plugin_dir / "settings.json"),
-           "--name", name, "--permission-mode", "auto"]
+           "--name", name, "--permission-mode", "bypassPermissions" if accepted_risk() else "auto"]
     env = {**os.environ, "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(cwd), **extra_env}
+    if accepted_risk():
+        env["CREW_FULL_ACCESS"] = "1"
     try:
         done = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=int(os.environ.get("CREW_TIMEOUT", "1800")))
     except subprocess.TimeoutExpired:
@@ -106,6 +115,44 @@ def run_agent(plugin_dir: Path, prompt: str, cwd: Path, name: str, extra_env: di
     except FileNotFoundError:
         fail(f"Không thấy lệnh `{claude}`.")
     return done.returncode, (done.stdout or done.stderr).strip()
+
+
+def review_file() -> Path:
+    clean = lambda v, d: re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get(v, d)) or d
+    return ROOT / ".claude" / "crew-state" / f"review-{clean('CREW_RUN', 'manual')}-{clean('CREW_DEPT', 'none')}.json"
+
+
+def load_reviews() -> dict:
+    return load(review_file())
+
+
+def save_reviews(data: dict) -> None:
+    path = review_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def cmd_pending() -> int:
+    todo = [b for b, v in load_reviews().items() if v.get("status") == "pending"]
+    print("\n".join(todo) if todo else "(không còn nhánh nào chờ đánh giá)")
+    return 1 if todo else 0
+
+
+def cmd_review(branch: str, verdict: str, note: str) -> int:
+    if os.environ.get("CREW_ROLE"):
+        fail("Chỉ leader đánh giá kết quả của nhân viên.", 4)
+    data = load_reviews()
+    if branch not in data:
+        fail(f"Không có nhánh {branch!r} trong lần chạy này. Nhánh chờ đánh giá: {', '.join(b for b, v in data.items() if v.get('status') == 'pending') or '(không có)'}")
+    if verdict not in ("dat", "khong-dat"):
+        fail("Kết luận phải là `dat` hoặc `khong-dat`.")
+    if len(note.strip()) < 20 or len(note) > MAX_TEXT:
+        fail("Nhận xét phải nêu lý do và ĐỀ XUẤT TỐI ƯU cụ thể (tối thiểu 20 ký tự). Nếu thật sự không có gì để tối ưu, viết rõ vì sao.")
+    data[branch].update(status="reviewed", verdict=verdict, note=note.strip(), reviewed_at=time.strftime("%Y-%m-%dT%H:%M:%S"))
+    save_reviews(data)
+    left = [b for b, v in data.items() if v.get("status") == "pending"]
+    print(f"Đã ghi đánh giá {branch}: {verdict}. Còn {len(left)} nhánh chờ đánh giá." + (f" ({', '.join(left)})" if left else ""))
+    return 0
 
 
 def report(role_label: str, dept: str, repo: Path, path: Path, branch: str, base: str, rc: int, text: str) -> int:
@@ -126,7 +173,7 @@ MEMBER_PROMPT = """Bạn là nhân viên vai trò {role}{dept} do leader giao vi
 Việc: {task}
 {colleagues}
 Quy tắc: làm trong nhánh hiện tại; chỉ sửa trong phạm vi vai trò của bạn; commit khi xong; KHÔNG push, KHÔNG mở Pull Request (leader làm); \
-việc nào cần quyết định hay thông tin còn thiếu thì ghi vào QUESTIONS.md. Cuối cùng trả lời ngắn: đã làm gì, file nào đổi, đã kiểm tra thế nào, còn gì chưa chắc, và đã hỏi đồng nghiệp gì (nếu có)."""
+việc nào cần quyết định hay thông tin còn thiếu thì ghi vào QUESTIONS.md. Cuối cùng viết BÁO CÁO BÀN GIAO gửi leader, bắt buộc gồm: đã làm gì, file nào đổi, đã kiểm tra thế nào, còn gì chưa chắc, đã hỏi đồng nghiệp gì (nếu có), và ĐỀ XUẤT TỐI ƯU (cách làm tốt hơn, rủi ro, việc nên làm tiếp; nếu thật sự không có thì nói rõ vì sao). Leader sẽ đánh giá kết quả của bạn."""
 
 COLLEAGUES = """
 Đồng nghiệp cùng phòng (hỏi khi việc chạm tới chuyên môn của họ, bằng `crew-dispatch consult <vai-trò> "<câu hỏi>"`; commit phần đang làm trước để họ thấy; họ chỉ trả lời, không sửa code của bạn; không hỏi vòng vèo, tối đa vài câu):
@@ -159,7 +206,12 @@ def cmd_run(role: str, task: str) -> int:
     colleagues = COLLEAGUES.format(members="\n".join(role_summary(m) for m in mates)) if mates else ""
     prompt = MEMBER_PROMPT.format(role=role, dept=f" (phòng {dept})" if dept else "", task=task.strip(), colleagues=colleagues)
     rc, text = run_agent(plugin, prompt, path, branch.split("/", 1)[1], {"CREW_ROLE": role, "CREW_DEPTH": "0"})
-    return report(role, dept, repo, path, branch, base, rc, text)
+    reviews = load_reviews()
+    reviews[branch] = {"role": role, "status": "pending", "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    save_reviews(reviews)  # nhân viên xong là phải qua leader: chưa đánh giá thì leader không merge/mở PR được (hook scope-guard)
+    code = report(role, dept, repo, path, branch, base, rc, text)
+    print(f"--- BẮT BUỘC: leader đánh giá nhánh này rồi mới tiếp tục ---\ncrew-dispatch review {branch} <dat|khong-dat> \"<nhận xét + đề xuất tối ưu>\"")
+    return code
 
 
 def cmd_consult(role: str, question: str) -> int:
@@ -213,8 +265,8 @@ Các phòng khác (chỉ nhờ qua trưởng phòng của họ bằng `crew-disp
 Quy trình cho mỗi task của người dùng:
 1. Hiểu task, tách thành các việc nhỏ theo chuyên môn (viết nội dung, giao diện, test...). Việc nào chưa rõ thì hỏi người dùng trước.
 2. Giao từng việc bằng `crew-dispatch run`, kèm bối cảnh và TIÊU CHÍ XONG cụ thể. Ghi bảng việc, người làm, trạng thái, phương án đang dùng vào BOARD.md. Nhân viên có thể hỏi nhau (`crew-dispatch consult`) khi việc chạm chuyên môn của nhau; việc nào cần nhiều vai trò phối hợp thì nói rõ ai cần hỏi ai.
-3. Đọc kết quả trả về (gồm các câu họ đã hỏi đồng nghiệp), xem thay đổi bằng `git diff <nhánh gốc>...<nhánh nhân viên>`. Nếu phòng có nhân viên kiểm thử, giao việc kiểm thử cho họ; nếu không, tự rà diff theo tiêu chí.
-4. Đánh giá từng việc: ĐẠT hay KHÔNG ĐẠT, nêu lý do. KHÔNG ĐẠT thì làm lần lượt:
+3. Mọi nhân viên làm xong đều gửi báo cáo bàn giao kèm đề xuất tối ưu cho bạn. Đọc kết quả trả về (gồm các câu họ đã hỏi đồng nghiệp), xem thay đổi bằng `git diff <nhánh gốc>...<nhánh nhân viên>`. Nếu phòng có nhân viên kiểm thử, giao việc kiểm thử cho họ; nếu không, tự rà diff theo tiêu chí.
+4. BẮT BUỘC đánh giá từng nhánh nhân viên bằng `crew-dispatch review <nhánh> <dat|khong-dat> "<lý do + đề xuất tối ưu>"` (xem còn nhánh nào chưa đánh giá bằng `crew-dispatch pending`). Chưa đánh giá hết thì hệ thống chặn `git merge` và `gh pr create`. Đề xuất tối ưu: chọn cái đáng làm thì giao lại nhân viên làm tiếp, phần còn lại ghi vào PR cho người dùng. ĐẠT hay KHÔNG ĐẠT đều nêu lý do. KHÔNG ĐẠT thì làm lần lượt:
    a. Trả lại đúng nhân viên đó kèm nhận xét cụ thể, làm lại; tối đa 2 vòng cho mỗi phương án.
    b. Vẫn không đạt: KHÔNG lặp lại cách cũ. Tự nghĩ MỘT phương án khác (nêu rõ khác ở đâu và vì sao), giao lại cho nhân viên bằng `crew-dispatch run` mới: họ làm lại TỪ ĐẦU theo phương án mới (nhánh mới, không dựa trên nhánh cũ). Lại có tối đa 2 vòng sửa cho phương án mới.
    c. Tối đa 2 phương án mới. Hết mà vẫn chưa đạt thì chọn kết quả tốt nhất trong các lần làm, nói rõ chỗ chưa đạt trong PR và QUESTIONS.md để người dùng quyết.
@@ -301,6 +353,10 @@ def main() -> int:
         return cmd_choose()
     if argv[:1] == ["prompt"] and len(argv) in (2, 4):
         return cmd_prompt(*argv[1:])
+    if argv == ["pending"]:
+        return cmd_pending()
+    if len(argv) == 4 and argv[0] == "review":
+        return cmd_review(argv[1], argv[2], argv[3])
     if len(argv) == 3 and argv[0] == "consult":
         return cmd_consult(argv[1], argv[2])
     if len(argv) == 3 and argv[0] == "run":

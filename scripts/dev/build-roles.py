@@ -131,6 +131,38 @@ def role_settings(r) -> str:
     return j({"permissions": {"allow": allow, "deny": deny, "ask": []}})
 
 
+LEADER_SKILLS = [
+    ("assign-work", "Chia task của người dùng thành các việc nhỏ và giao cho đúng nhân viên kèm tiêu chí xong. Dùng khi vừa nhận task mới.",
+     ["Làm rõ task: mục tiêu, phạm vi, ràng buộc. Chỗ nào chưa rõ thì hỏi người dùng trước khi giao.",
+      "Tách thành các việc theo chuyên môn; mỗi việc một người làm, một nhánh riêng; việc phụ thuộc nhau thì xếp thứ tự.",
+      "Với mỗi việc viết: bối cảnh, file/khu vực liên quan, TIÊU CHÍ XONG đo được, điều KHÔNG làm. Giao bằng `crew-dispatch run <vai-trò> \"<việc>\"`.",
+      "Việc cần nhiều vai trò phối hợp thì nói rõ ai hỏi ai bằng `crew-dispatch consult`; việc của phòng khác chỉ nhờ trưởng phòng đó bằng `crew-dispatch ask`.",
+      "Ghi bảng việc, người làm, trạng thái, phương án vào BOARD.md."]),
+    ("evaluate-staff-work", "Đánh giá kết quả nhân viên bàn giao và chốt đề xuất tối ưu. BẮT BUỘC cho mỗi nhánh nhân viên trước khi merge hoặc mở PR.",
+     ["Chạy `crew-dispatch pending` để biết nhánh nào chờ đánh giá; đọc báo cáo bàn giao của nhân viên và đề xuất tối ưu của họ.",
+      "Xem thay đổi bằng `git diff <nhánh gốc>...<nhánh nhân viên>`; đối chiếu từng TIÊU CHÍ XONG đã giao; kiểm test/kết quả kiểm mà nhân viên nêu.",
+      "Kết luận ĐẠT hoặc KHÔNG ĐẠT kèm lý do cụ thể, rồi nêu đề xuất tối ưu: cách làm tốt hơn, rủi ro, việc nên làm tiếp (hoặc nói rõ vì sao không có).",
+      "Ghi bằng `crew-dispatch review <nhánh> <dat|khong-dat> \"<lý do + đề xuất tối ưu>\"`. Chưa ghi hết thì không merge, không mở PR, không dừng được.",
+      "Đề xuất đáng làm thì giao lại nhân viên (việc mới); phần còn lại ghi vào mô tả PR cho người dùng."]),
+    ("retry-with-new-approach", "Xử lý việc không đạt: trả lại làm lại, rồi đổi phương án làm từ đầu. Dùng khi đánh giá KHÔNG ĐẠT.",
+     ["Vòng 1-2: trả lại đúng nhân viên bằng việc mới kèm nhận xét cụ thể, chỉ rõ chỗ sai và tiêu chí chưa đạt.",
+      "Vẫn không đạt: KHÔNG lặp cách cũ. Nghĩ MỘT phương án khác, nêu rõ khác ở đâu và vì sao; giao `crew-dispatch run` mới, nhân viên làm lại TỪ ĐẦU trên nhánh mới.",
+      "Tối đa 2 phương án mới, mỗi phương án tối đa 2 vòng sửa; nhớ trần số lần giao việc của lần chạy.",
+      "Hết mà chưa đạt thì chọn kết quả tốt nhất, nói rõ chỗ chưa đạt trong PR và QUESTIONS.md để người dùng quyết.",
+      "Ghi mỗi lần làm (phương án, kết quả, lý do) vào BOARD.md."]),
+    ("open-pull-request", "Tích hợp các nhánh đã đạt và mở Pull Request cho người dùng duyệt. Dùng khi mọi việc đã được đánh giá.",
+     ["Chạy `crew-dispatch pending`: phải không còn nhánh nào chờ đánh giá.",
+      "Tạo nhánh `agent/<mã-phòng>-<ngày-giờ>` từ nhánh hiện tại, `git merge --no-ff` từng nhánh ĐẠT; xung đột thì `git merge --abort` và giao lại nhân viên rebase.",
+      "Push nhánh agent và `gh pr create` với mô tả: task, ai làm gì, kết quả kiểm, các đề xuất tối ưu chưa làm, rủi ro còn lại.",
+      "KHÔNG merge PR, KHÔNG push main. Báo người dùng link PR rồi dừng."]),
+]
+HANDOVER_SKILL = ("handover-to-leader", "Viết báo cáo bàn giao gửi leader khi làm xong, kèm đề xuất tối ưu. Dùng ngay trước khi kết thúc việc được giao.",
+                  ["Commit phần đã làm (không push, không mở PR).",
+                   "Viết báo cáo ngắn: đã làm gì; file nào đổi; đã kiểm tra thế nào và kết quả; còn gì chưa chắc hoặc chưa làm; đã hỏi đồng nghiệp gì (nếu có).",
+                   "Thêm ĐỀ XUẤT TỐI ƯU: cách làm tốt hơn, rủi ro cần để ý, việc nên làm tiếp. Nếu thật sự không có thì nói rõ vì sao.",
+                   "Việc cần quyết định hay thông tin còn thiếu thì ghi vào QUESTIONS.md. Leader sẽ đánh giá, có thể trả lại để làm lại."])
+
+
 def build():
     common_lib = SHARED / "lib" / "guardlib.py"
     # ---- common
@@ -198,10 +230,16 @@ def build():
     emit(leader / ".claude-plugin" / "plugin.json", plugin_json("dept-leader", leader_desc))
     emit(leader / "scope.json", j({"role": "dept-leader", "alias": "cc-auto", "write": leader_role["write"], "deny_write": [], "deny_read": [],
                                    "deny_commands": [r"^(npm|pnpm|yarn)\s+publish\b|^(twine|poetry|flit|uv)\s+(upload|publish)\b|^cargo\s+publish\b",
-                                                     r"^gh\b.*\bpr\s+merge\b", r"^git\s+(-\S+\s+)*push\b.*--(follow-)?tags"]}))
+                                                     r"^gh\b.*\bpr\s+merge\b", r"^git\s+(-\S+\s+)*push\b.*--(follow-)?tags"],
+                                   "require_review": [r"^git\s+(-\S+\s+)*merge\b(?!.*--abort)", r"^gh\b.*\bpr\s+create\b"]}))
     emit(leader / "settings.json", role_settings(leader_role))
-    emit(leader / "hooks" / "hooks.json", hooks_json([("PreToolUse", GUARD_EVENTS, "scope-guard")]))
+    emit(leader / "hooks" / "hooks.json", hooks_json([("PreToolUse", GUARD_EVENTS, "scope-guard"), ("Stop", None, "review-gate")]))
     emit(leader / "hooks" / "scope-guard.py", (SHARED / "scope-guard.py").read_text(), True)
+    emit(leader / "hooks" / "review-gate.py", (SHARED / "review-gate.py").read_text(), True)
+    for sname, desc, steps in LEADER_SKILLS:
+        emit(leader / "skills" / sname / "SKILL.md", skill_md(sname, desc, steps))
+    for key in ROLES:
+        emit(ROOT / "plugins" / f"role-{key}" / "skills" / "handover-to-leader" / "SKILL.md", skill_md(*HANDOVER_SKILL))
     emit(leader / "hooks" / "lib" / "guardlib.py", common_lib.read_text(), True)
     # ---- crew: lệnh /crew:* cho ứng dụng (VS Code, desktop)
     crew = ROOT / "plugins" / "crew"

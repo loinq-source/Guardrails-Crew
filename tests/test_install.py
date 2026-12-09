@@ -42,6 +42,31 @@ class InstallTest(unittest.TestCase):
             self.assertIn("dry-run", dry.stdout)
             self.assertEqual(len(log.read_text().splitlines()), 1)  # dry-run không gọi brew
 
+    def test_risk_consent_file_is_written_only_when_accepted(self):
+        with tempfile.TemporaryDirectory() as d:
+            consent = Path(d) / ".claude" / "crew-risk-accepted"
+            base = [sys.executable, str(INSTALL), "--roles", "backend", "--dev", "--dry-run", "--home", d]
+            subprocess.run(base + ["--accept-risk"], capture_output=True, text=True)
+            self.assertFalse(consent.exists(), "dry-run không ghi gì")
+            base = [sys.executable, str(INSTALL), "--tools-only", "--dev", "--home", d]
+            self.assertEqual(subprocess.run(base, capture_output=True, text=True, stdin=subprocess.DEVNULL).returncode, 0)
+            self.assertFalse(consent.exists(), "tools-only không hỏi")
+            sys.path.insert(0, str(INSTALL.parent))
+            import argparse
+            import importlib.machinery, importlib.util
+            loader = importlib.machinery.SourceFileLoader("crew_install", str(INSTALL))
+            spec = importlib.util.spec_from_loader("crew_install", loader)
+            mod = importlib.util.module_from_spec(spec)
+            loader.exec_module(mod)
+            ns = lambda **kw: argparse.Namespace(**{"home": d, "dry_run": False, "no_bypass": False, "accept_risk": False, **kw})
+            mod.offer_risk(ns())  # stdin của test không phải terminal: không ghi
+            self.assertFalse(consent.exists())
+            mod.offer_risk(ns(accept_risk=True, no_bypass=True))
+            self.assertFalse(consent.exists())
+            mod.offer_risk(ns(accept_risk=True))
+            self.assertTrue(consent.exists())
+            self.assertIn("accepted_at", consent.read_text())
+
     def test_requires_roles(self):
         self.assertNotEqual(run([]).returncode, 0)
 

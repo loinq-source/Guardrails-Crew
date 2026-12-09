@@ -20,6 +20,23 @@ class GuardBashTests(HookCase):
         ]:
             self.assertBlocked(self.run_hook(GUARD, bash(cmd)), cmd)
 
+    def test_blocks_secret_stores_and_secret_printing_commands(self):
+        for cmd in ["security find-generic-password -s x -w", "security dump-keychain", "gh auth token", "git credential fill",
+                    "op read op://vault/item", "pass show mail", "gcloud auth print-access-token",
+                    "aws configure get aws_secret_access_key", "cat ~/Library/Keychains/login.keychain-db",
+                    "cat ~/.config/gh/hosts.yml", "cat '~/Library/Application Support/Google/Chrome/Default/Login Data'",
+                    "cat wallet.dat"]:
+            self.assertBlocked(self.run_hook(GUARD, bash(cmd)), cmd)
+
+    def test_full_access_lifts_project_boundary_but_keeps_secret_and_destructive_blocks(self):
+        env = {"CREW_FULL_ACCESS": "1"}
+        for cmd in ["cat /etc/hosts", "ls ~/Documents", "cat ../other/file.txt"]:
+            self.assertBlocked(self.run_hook(GUARD, bash(cmd)), cmd + " (không toàn quyền)")
+            self.assertAllowed(self.run_hook(GUARD, bash(cmd), env=env), cmd + " (toàn quyền)")
+        for cmd in ["cat ~/.ssh/id_rsa", "cat ~/.aws/credentials", "security find-generic-password -s x",
+                    "gh auth token", "git push --force origin main", "rm -rf ~/Documents"]:
+            self.assertBlocked(self.run_hook(GUARD, bash(cmd), env=env), cmd)
+
     def test_allows_env_example_and_normal_commands(self):
         for cmd in ["cat .env.example", "ls -la", "git status", "rm file.txt", "echo hello",
                     "echo '.env' >> .gitignore".replace(">>", "&& true #"), "python3 -m pytest -q",

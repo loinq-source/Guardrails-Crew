@@ -1,6 +1,6 @@
 {
   "name": "role-doc",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Vai trò Tech writer: tài liệu API, hướng dẫn người dùng, changelog. Chỉ được sửa docs/** và README*; không ghi file code.",
   "author": {
     "name": "guardrails-crew"

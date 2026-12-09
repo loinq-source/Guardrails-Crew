@@ -13,10 +13,12 @@ Không đọc hay tạo secret. Sau khi cài, các lệnh cc-be, cc-qa... dùng 
 cấu hình shell (~/.zshrc, ~/.bashrc) chỉ được sửa khi bạn đồng ý trả lời "có" lúc hỏi.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -103,6 +105,43 @@ def offer_managed(a, py: str) -> int:
     sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
     rc = step("Gói quản trị (managed settings, hook bắt buộc)", [*sudo, py, str(S / "install-managed")])
     return rc or step("Kiểm tra lại", [py, str(S / "doctor"), "--project", a.target, "--require-managed"])
+
+
+RISK_TEXT = """
+=== ĐIỀU KHOẢN RỦI RO (cc-auto và nhân sự) ===
+Nếu đồng ý, leader và nhân sự do cc-auto mở sẽ chạy với --permission-mode bypassPermissions:
+  - KHÔNG hỏi quyền từng bước; Claude tự đọc, ghi, chạy lệnh và dùng MCP trên máy này
+    như một người dùng máy (kể cả ngoài thư mục dự án), tự tạo session và worktree.
+  - VẪN BỊ CHẶN bằng hook: đọc token, mật khẩu, khoá (.env, .ssh, .aws, Keychain, trình duyệt...),
+    lệnh lấy bí mật (security, gh auth token, op, aws configure get...), xoá đệ quy, force push,
+    merge PR, push main.
+  - Danh sách chặn không bảo đảm tuyệt đối: dữ liệu nhạy cảm nằm trong file đặt tên tuỳ ý
+    (ví dụ bảng kê ngân hàng) có thể không bị nhận ra. Claude có thể sai hoặc bị prompt độc hại dẫn dắt.
+Chỉ ảnh hưởng cc-auto và nhân sự của nó; `claude` bình thường của bạn giữ nguyên.
+Thu hồi bất cứ lúc nào: xoá file ~/.claude/crew-risk-accepted
+"""
+
+
+def consent_path(a) -> Path:
+    return (Path(a.home) if a.home else Path.home()) / ".claude" / "crew-risk-accepted"
+
+
+def offer_risk(a) -> None:
+    """Hỏi điều khoản rủi ro; chỉ khi người dùng gõ đồng ý (hoặc --accept-risk) mới ghi file xác nhận. Từ chối thì cc-auto vẫn chạy ở chế độ auto."""
+    path = consent_path(a)
+    if a.no_bypass or a.dry_run or path.exists():
+        return
+    if not a.accept_risk:
+        if not sys.stdin.isatty():
+            print("\nBỏ qua chế độ toàn quyền (không có người trả lời). Bật sau bằng: install ... --accept-risk")
+            return
+        print(RISK_TEXT)
+        if input("Gõ 'dong y' để chấp nhận (Enter để bỏ qua, cc-auto vẫn chạy chế độ auto): ").strip().lower() not in ("dong y", "đồng ý"):
+            print("Không bật chế độ toàn quyền.")
+            return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"accepted_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "version": tag() or "dev"}) + "\n")
+    print(f"Đã ghi xác nhận rủi ro: {path}")
 
 
 def register_app_commands(a) -> None:
@@ -233,6 +272,8 @@ def main() -> int:
     p.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ thay đổi gì")
     p.add_argument("--no-tools", action="store_true", help="không tự cài công cụ còn thiếu (gitleaks, ruff, tmux, gh...)")
     p.add_argument("--tools-only", action="store_true", help=argparse.SUPPRESS)  # chỉ cài công cụ còn thiếu
+    p.add_argument("--accept-risk", action="store_true", help="chấp nhận điều khoản rủi ro không cần hỏi (cc-auto chạy bypassPermissions)")
+    p.add_argument("--no-bypass", action="store_true", help="không hỏi và không bật chế độ toàn quyền cho cc-auto")
     p.add_argument("--no-app", action="store_true", help="không đăng ký lệnh /crew:* cho ứng dụng")
     p.add_argument("--home", help=argparse.SUPPRESS)  # chỉ dùng cho test
     p.add_argument("--dev", action="store_true", help="cho phép chạy từ clone không đúng tag (chỉ khi phát triển)")
@@ -253,6 +294,7 @@ def main() -> int:
         return 0
     if not a.no_tools and not a.home:  # test (--home) không tự cài gì lên máy thật
         ensure_tools(a)
+    offer_risk(a)
     scope = a.scope or ask_scope()
     py = sys.executable
     if scope == "public":
@@ -282,4 +324,5 @@ def main() -> int:
     return rc
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())
