@@ -2,6 +2,9 @@
 
 ## Chưa phát hành
 
+- Leader giao việc đều (kết quả mỗi lần giao có dòng "Việc đã giao" và người ít việc nhất) và chọn model AI cho từng thành viên theo cỡ việc (`set_model` hoặc `model` khi giao việc): việc nhỏ dùng haiku, việc thường sonnet, việc khó opus, đổi áp dụng từ lượt kế tiếp bằng `--resume`; model hiện trên thẻ thành viên.
+- Leader phải làm tới khi thành công 100% mới được dừng: công cụ `finish_task` (success cần bằng chứng, partial cần nêu đã thử gì và cần gì) là cách duy nhất đóng việc và báo kết quả; đội rảnh mà chưa đóng thì hệ thống nhắc leader làm tiếp (tối đa 6 lần). Yêu cầu mới vẫn xếp hàng đến khi việc cũ được đóng.
+- Quyền ghi an toàn được tự duyệt thay trưởng nhóm; chỉ quyền nguy hiểm (xoá file, token/mật khẩu, CI, hạ tầng, migration, mẫu rộng) mới phải hỏi người dùng. Sửa nút Đồng ý/Từ chối không hoạt động (thiếu header), ô nhập không còn thanh trượt.
 - Ô nhập tin là khung nhiều dòng tự giãn (Enter gửi, Shift+Enter xuống dòng) nên thấy hết nội dung đang gõ; tin trong khung chat dài quá 3 dòng tự rút gọn kèm nút "Xem thêm" / "Rút gọn".
 - Đổi bố cục thư mục theo đội ccp: `monitor/` (ứng dụng + giao diện), `.claude/{agents,skills,hooks,team.settings.json}`, `context/`, `later/`, `CLAUDE.md`, `SETUP.md`. Vai trò khai báo trong `.claude/agents/<vai>.md`; bỏ các plugin riêng từng vai và 16 bản sao `guardlib.py`. Gói Python đổi tên `crewhub` thành `monitor` (lệnh `crewhub` giữ nguyên).
 - Bộ nhớ đội `<dự án>/.crewhub/memory/team-memory.md`: hệ thống tự ghi yêu cầu và báo cáo, leader ghi thêm bằng `remember`, lần chạy sau leader được nạp để nhớ lần trước.

@@ -27,9 +27,15 @@ class Team:
         worktree.check_repo(self.project)
         worktree.ensure_ignored(self.project)
         memory.ensure(self.project)
-        self.run = time.strftime("%Y%m%d-%H%M%S")
-        self.state = self.project / ".crewhub" / "runs" / self.run
-        self.state.mkdir(parents=True)
+        base, n = time.strftime("%Y%m%d-%H%M%S"), 0
+        while True:  # hai đội dựng trong cùng một giây vẫn có lần chạy riêng
+            self.run = base + (f"-{n}" if n else "")
+            self.state = self.project / ".crewhub" / "runs" / self.run
+            try:
+                self.state.mkdir(parents=True)
+                break
+            except FileExistsError:
+                n += 1
         self.token = secrets.token_urlsafe(24)
         self.hub = Hub(dept, staff_of(dept), self.state / "events.jsonl")
         self.members: dict[str, Member] = {}
@@ -44,6 +50,9 @@ class Team:
         self._seen_blocks: set[tuple[str, str]] = set()
         self.hub.block_sink = self._on_block
         self.requests: dict[int, dict] = {}  # đề xuất cấp quyền ghi chờ duyệt
+        self.open_task: str | None = None  # yêu cầu đang làm: chỉ đóng khi leader gọi finish_task
+        self.awaiting = False  # leader đang chờ người dùng trả lời
+        self.nudges = 0
         self.queue: list[str] = []  # yêu cầu mới của người dùng đang chờ việc cũ xong
         self._qlock = threading.RLock()
         self.hub.status_sink = self._on_status
@@ -89,8 +98,8 @@ class Team:
 
     # ------------------------------------------------------------------ người dùng
     def busy(self) -> bool:
-        """Còn ai đang làm hoặc còn tin chờ xử lý: việc hiện tại chưa xong."""
-        return any(m.busy or m.pending for m in self.members.values())
+        """Còn ai đang làm, còn tin chờ xử lý, hoặc việc hiện tại chưa được leader báo kết quả."""
+        return any(m.busy or m.pending for m in self.members.values()) or (self.open_task is not None and not self.awaiting)
 
     def say(self, text: str, now: bool = False) -> None:
         """Yêu cầu mới trong lúc đội còn việc cũ thì xếp hàng chờ: xong việc cũ mới giao cho leader. now=True bỏ qua hàng chờ."""
@@ -105,19 +114,42 @@ class Team:
                     "Nhắn người dùng (send_message to=human) đúng một câu xác nhận đã ghi nhận và sẽ làm ngay sau khi xong việc hiện tại, "
                     "rồi tiếp tục hoàn tất việc cũ. Hệ thống sẽ tự chuyển yêu cầu mới cho bạn khi cả đội xong việc cũ."))
                 return
+            if self.open_task is not None and self.awaiting:  # người dùng đang trả lời câu hỏi của leader, không phải yêu cầu mới
+                self.awaiting = False
+            else:
+                self.open_task, self.awaiting, self.nudges = text, False, 0
         self.hub.post(HUMAN, LEADER, text, "human")
 
+    NUDGE_MAX = 6
+    NUDGE = ("[Hệ thống] Đội đang rảnh nhưng bạn CHƯA báo kết quả cho người dùng, nên việc chưa được coi là xong. Nếu chưa đạt 100%: tìm nguyên nhân, "
+             "nghĩ cách khác, giao lại việc, nhờ coordinator mở thêm quyền ghi, tra cứu thêm (đọc toàn bộ dự án, tìm web), rồi làm tiếp. Nếu cần người dùng quyết "
+             "(quyền nguy hiểm, thiếu thông tin) thì hỏi bằng send_message(to=human, needs_reply=true). Khi đã đạt: gọi finish_task kèm bằng chứng.")
+
     def _on_status(self, role: str, status: str) -> None:
-        if self.queue and status in ("idle", "done", "offline"):
-            t = threading.Timer(1.5, self._release_next)  # chờ một nhịp rồi kiểm tra lại, tránh lúc giao việc giữa chừng
+        if status in ("idle", "done", "offline") and (self.queue or self.open_task is not None):
+            t = threading.Timer(2.0, self._after_quiet)  # chờ một nhịp rồi kiểm tra lại, tránh lúc giao việc giữa chừng
             t.daemon = True
             t.start()
+
+    def _after_quiet(self) -> None:
+        with self._qlock:
+            if self.open_task is not None and not self.awaiting and not any(m.busy or m.pending for m in self.members.values()):
+                if self.nudges < self.NUDGE_MAX:
+                    self.nudges += 1
+                    self.members[LEADER].deliver("hệ thống", "chat", self.NUDGE)
+                    return
+                self.hub.emit("message", frm="hệ thống", to=HUMAN, kind="report",
+                              text=f"Trưởng nhóm đã dừng sau {self.NUDGE_MAX} lần nhắc mà chưa báo kết quả. Anh xem lại phần việc đang dở rồi cho đội làm tiếp.")
+                memory.append(self.project, "dừng dở", self.open_task or "", self.run)
+                self.open_task = None
+        self._release_next()
 
     def _release_next(self) -> None:
         with self._qlock:
             if not self.queue or self.busy():
                 return
             text = self.queue.pop(0)
+            self.open_task, self.awaiting, self.nudges = text, False, 0
             self.hub.emit("queue", count=len(self.queue))
             self.members[LEADER].deliver(HUMAN, "human", f"(yêu cầu này đã chờ việc trước xong) {text}")
 
@@ -125,6 +157,8 @@ class Team:
         """Người dùng chọn làm ngay: chuyển mọi yêu cầu đang chờ cho leader, không đợi việc cũ."""
         with self._qlock:
             pending, self.queue = self.queue, []
+            if pending:
+                self.open_task, self.awaiting, self.nudges = pending[-1], False, 0
             self.hub.emit("queue", count=0)
             for text in pending:
                 self.members[LEADER].deliver(HUMAN, "human", text)
@@ -143,10 +177,23 @@ class Team:
                     kind = "task"
                 elif role == LEADER:
                     kind = "report"
+                note = ""
+                if role == LEADER and to != HUMAN:
+                    model = str(args.get("model", "")).strip()
+                    if model:
+                        res = self.set_model(to, model)
+                        if not res.startswith("đã"):
+                            return res
+                        note = f" ({res})"
                 self.hub.post(role, to, text, kind)
+                if role == LEADER and to != HUMAN and kind == "task":
+                    note += "\n" + self.workload()
                 if role == LEADER and to == HUMAN:
+                    self.awaiting = args.get("needs_reply") in (True, "true", "True", 1)
                     memory.append(self.project, "leader báo", text, self.run)
-                return f"đã gửi cho {to}"
+                return f"đã gửi cho {to}{note}"
+            if tool == "finish_task":
+                return self._finish(role, args)
             if tool == "remember":
                 if role != LEADER:
                     return "chỉ leader được ghi bộ nhớ đội"
@@ -179,7 +226,12 @@ class Team:
             if tool in ("grant_access", "revoke_access", "list_grants", "list_blocks"):
                 return self._coordinate(role, tool, args)
             if tool == "list_team":
-                return "\n".join(f"{r}: {m['status']} {m['activity']}".strip() for r, m in self.hub.members.items())
+                return "\n".join(f"{r}: {m['status']} {m['activity']} | việc đã giao {m['tasks']} | model {m.get('model') or 'mặc định'}".strip()
+                                  for r, m in self.hub.members.items())
+            if tool == "set_model":
+                if role != LEADER:
+                    return "chỉ leader được chọn model cho thành viên"
+                return self.set_model(str(args.get("role", "")).strip(), str(args.get("model", "")).strip())
             if tool == "merge_member":
                 if role != LEADER:
                     return "chỉ leader được gộp"
@@ -216,14 +268,18 @@ class Team:
         if any(r["status"] == "pending" and (r["role"], r["glob"]) == (target, glob) for r in self.requests.values()):
             return f"đã có đề xuất cấp {target} quyền ghi {glob} đang chờ duyệt"
         rid = len(self.requests) + 1
-        self.requests[rid] = {"id": rid, "role": target, "glob": glob, "reason": reason[:300], "ts": time.time(), "status": "pending"}
-        self.hub.emit("grant", action="request", id=rid, role=target, glob=glob, by=self.COORD, reason=reason[:300])
+        danger = grants.risk(glob, reason)
+        self.requests[rid] = {"id": rid, "role": target, "glob": glob, "reason": reason[:300], "ts": time.time(), "status": "pending", "danger": danger}
+        self.hub.emit("grant", action="request", id=rid, role=target, glob=glob, by=self.COORD, reason=reason[:300], danger=danger)
+        if not danger:  # an toàn: leader tự duyệt như người dùng sẽ làm, không làm phiền người dùng
+            out = self.decide(rid, True, LEADER, auto=True)
+            return out + f" Hãy chờ hệ thống báo {target} rồi mới coi là đã được cấp."
         self.members[LEADER].deliver(self.COORD, "chat", (
-            f"[Đề xuất cấp quyền #{rid}] Điều phối xin cấp cho {target} quyền ghi {glob}. Lý do: {reason[:300]}\n"
-            f"Bạn được quyết định như người dùng, nhưng PHẢI hỏi ý kiến người dùng trước: nhắn người dùng (send_message to=human) nêu rõ "
-            f"ai, ghi vào đâu, vì sao, rồi chờ họ trả lời. Khi họ đồng ý gọi approve_access(id={rid}); không đồng ý gọi deny_access(id={rid}, reason). "
-            f"Hệ thống từ chối approve_access nếu bạn chưa hỏi và chưa nhận được trả lời của người dùng. Người dùng cũng có thể bấm duyệt thẳng trên giao diện."))
-        return f"đã gửi đề xuất #{rid} cho leader; chỉ có hiệu lực sau khi người dùng đồng ý. Chưa nhắn {target} là đã được cấp."
+            f"[Đề xuất cấp quyền #{rid} · NGUY HIỂM: {danger}] Điều phối xin cấp cho {target} quyền ghi {glob}. Lý do: {reason[:300]}\n"
+            f"Quyền này không tự duyệt được: PHẢI hỏi ý kiến người dùng trước. Nhắn người dùng (send_message to=human) nêu rõ "
+            f"ai, ghi vào đâu, vì sao, rủi ro gì, rồi chờ họ trả lời. Khi họ đồng ý gọi approve_access(id={rid}); không đồng ý gọi deny_access(id={rid}, reason). "
+            f"Hệ thống từ chối approve_access nếu bạn chưa hỏi và chưa nhận được trả lời. Người dùng cũng có thể bấm duyệt thẳng trên giao diện."))
+        return f"đề xuất #{rid} nguy hiểm ({danger}); đã gửi leader, leader phải hỏi người dùng. Chưa nhắn {target} là đã được cấp."
 
     def asked_user(self, req: dict) -> bool:
         """Leader đã hỏi người dùng sau khi có đề xuất, và người dùng đã trả lời sau câu hỏi đó."""
@@ -237,27 +293,72 @@ class Team:
                 return True
         return False
 
-    def decide(self, rid: int, approve: bool, by: str, reason: str = "") -> str:
-        """by='human' duyệt thẳng; by=leader chỉ được khi người dùng đã được hỏi và đã trả lời."""
+    def decide(self, rid: int, approve: bool, by: str, reason: str = "", auto: bool = False) -> str:
+        """by='human' duyệt thẳng; by=leader chỉ được khi quyền không nguy hiểm (auto) hoặc người dùng đã được hỏi và đã trả lời."""
         req = self.requests.get(rid)
         if not req:
             return f"không có đề xuất #{rid}"
         if req["status"] != "pending":
             return f"đề xuất #{rid} đã {'được cấp' if req['status'] == 'granted' else 'bị từ chối'}"
-        if by == LEADER and approve and not self.asked_user(req):
+        if by == LEADER and approve and not auto and req.get("danger") is not None and not self.asked_user(req):
             return (f"chưa được duyệt #{rid}: bạn chưa hỏi người dùng hoặc họ chưa trả lời. Nhắn người dùng (send_message to=human) "
                     f"nêu ai, ghi vào đâu, vì sao, chờ họ đồng ý rồi mới gọi lại approve_access.")
         req["status"] = "granted" if approve else "denied"
         if approve:
             grants.add(self.grants_path, req["role"], req["glob"])
         self.hub.emit("grant", action="grant" if approve else "deny", id=rid, role=req["role"], glob=req["glob"], by=by, reason=reason[:300])
-        who = "người dùng" if by == HUMAN else "leader (đã hỏi người dùng)"
+        who = "người dùng" if by == HUMAN else "leader (mức an toàn, tự duyệt)" if auto else "leader (đã hỏi người dùng)"
         msg = (f"Đề xuất #{rid} (quyền ghi {req['glob']} cho {req['role']}) đã được {who} " +
                (f"đồng ý, có hiệu lực ngay." if approve else f"từ chối. {reason[:200]}"))
         for r in {self.COORD, req["role"]} | ({LEADER} if by == HUMAN else set()):
             if r in self.members:
                 self.members[r].deliver("hệ thống", "chat", msg)
         return msg
+
+    MODELS = ("haiku", "sonnet", "opus")
+
+    def set_model(self, target: str, model: str) -> str:
+        """Leader chọn model cho một thành viên theo cỡ việc: việc nhỏ dùng model rẻ để khỏi tốn token. '' hoặc 'default' = mặc định của tài khoản."""
+        if target not in self.members or target == LEADER:
+            return f"không đổi model được cho '{target}'. Thành viên: {', '.join(r for r in self.members if r != LEADER)}"
+        model = "" if model.lower() in ("", "default", "mặc định") else model.lower()
+        if model and model not in self.MODELS and not model.startswith("claude-"):
+            return f"model không hợp lệ '{model}'. Chọn: {', '.join(self.MODELS)} hoặc default"
+        self.members[target].set_model(model)
+        return f"đã đặt model {model or 'mặc định'} cho {target}" + ("" if not self.members[target].proc else "; áp dụng từ lượt việc kế tiếp")
+
+    def workload(self) -> str:
+        """Số việc đã giao cho từng thành viên, để leader chia đều."""
+        staff = {r: m["tasks"] for r, m in self.hub.members.items() if r not in (LEADER, self.COORD)}
+        least = min(staff.values()) if staff else 0
+        free = [r for r, n in staff.items() if n == least]
+        return "Việc đã giao: " + ", ".join(f"{r} {n}" for r, n in staff.items()) + f". Ít việc nhất: {', '.join(free)}. Giao đều, đừng dồn cho một người."
+
+    def _finish(self, role: str, args: dict) -> str:
+        """Leader báo kết quả cuối và đóng việc. success cần bằng chứng; partial cần nêu đã thử gì và cần gì từ người dùng."""
+        if role != LEADER:
+            return "chỉ leader được đóng việc"
+        result = str(args.get("result", "")).strip().lower()
+        summary, evidence = str(args.get("summary", "")).strip(), str(args.get("evidence", "")).strip()
+        tried, needed = str(args.get("tried", "")).strip(), str(args.get("needed", "")).strip()
+        if result not in ("success", "partial") or not summary:
+            return "result phải là success hoặc partial và có summary"
+        working = [r for r, m in self.members.items() if r != LEADER and (m.busy or m.pending)]
+        if working:
+            return f"chưa đóng được: {', '.join(working)} còn đang làm. Chờ họ báo cáo, đánh giá và gộp xong rồi gọi lại."
+        if result == "success" and not evidence:
+            return "success cần evidence: lệnh/test đã chạy và kết quả, file đã đổi, nhánh. Kiểm tra thật rồi gọi lại."
+        if result == "partial" and not (tried and needed):
+            return "partial cần tried (đã thử những cách nào) và needed (cần người dùng làm gì). Chưa thử hết cách thì làm tiếp, đừng dừng."
+        text = ("✅ Hoàn thành 100%\n" if result == "success" else "⚠️ Chưa xong hết\n") + summary
+        text += f"\nBằng chứng: {evidence}" if evidence else ""
+        text += f"\nĐã thử: {tried}\nCần anh: {needed}" if result == "partial" else ""
+        self.hub.post(LEADER, HUMAN, text, "report")
+        memory.append(self.project, "kết quả " + result, summary + (f" | còn: {needed}" if needed else ""), self.run)
+        with self._qlock:
+            self.open_task, self.awaiting = None, False
+        threading.Timer(1.5, self._release_next).start()
+        return "đã báo kết quả và đóng việc"
 
     def stop(self) -> None:
         for m in self.members.values():

@@ -28,8 +28,8 @@ nhau trực tiếp. Mọi tin đi qua hub nên giao diện hiển thị trực t
 - **Điều phối thành viên (`coordinator`):** có mặt ở mọi phòng ban. Việc 1, phân bổ: trưởng nhóm tự xét đội có làm được yêu cầu không;
   nếu được thì nhờ coordinator đọc dự án và đề xuất ai làm gì, thứ tự, quyền ghi cần cấp, rồi gửi kế hoạch về trưởng nhóm để trưởng nhóm giao
   việc (coordinator không giao việc trực tiếp). Việc 2, hook: quản lý quyền ghi của người khác. Khi hook scope chặn ai
-  đó ghi file, hệ thống báo ngay cho coordinator; họ chỉ ĐỀ XUẤT vùng ghi tối thiểu bằng `grant_access`. Trưởng nhóm được duyệt như bạn nhưng phải hỏi ý bạn
-  trước: hệ thống từ chối `approve_access` nếu trưởng nhóm chưa nhắn hỏi bạn và bạn chưa trả lời (hoặc bạn bấm Đồng ý/Từ chối ngay trên khung chat).
+  đó ghi file, hệ thống báo ngay cho coordinator; họ chỉ ĐỀ XUẤT vùng ghi tối thiểu bằng `grant_access`. Quyền an toàn được hệ thống tự duyệt thay trưởng nhóm; quyền nguy hiểm (xoá file, token/mật khẩu, CI/hạ tầng, migration, mẫu rộng)
+  thì trưởng nhóm phải hỏi ý bạn: hệ thống từ chối `approve_access` nếu chưa hỏi và bạn chưa trả lời (hoặc bạn bấm Đồng ý/Từ chối ngay trên khung chat).
   Quyền được cấp hết khi sang lần chạy mới, hiện trong chat và trong "Cài đặt đội" để bạn gỡ. Hook bảo vệ chung (file nhạy cảm, ngoài dự án, lệnh phá huỷ) không thể nới.
 - **Yêu cầu mới phải đợi việc cũ:** nếu đội còn đang làm mà bạn gửi yêu cầu mới, yêu cầu vào hàng chờ, trưởng nhóm xác nhận với bạn
   và chỉ nhận yêu cầu mới khi cả đội xong việc cũ. Nút "Làm ngay" bỏ qua hàng chờ.

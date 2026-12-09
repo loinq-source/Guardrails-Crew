@@ -29,6 +29,9 @@ class Member:
         self.cwd, self.branch = worktree.ensure_worktree(project, run, role)
         self.base = worktree.git(project, "rev-parse", "HEAD").stdout.strip()
         hub.members[role]["branch"] = self.branch
+        hub.members[role]["model"] = model or ""
+        self.model_dirty = False  # đổi model: lần giao việc kế tiếp khởi động lại tiến trình, nối tiếp phiên cũ
+        self.has_session = False
         hub.emit("session", role=role, session=self.session, cwd=str(self.cwd))
         self.pending: list[str] = []
         self.busy = False
@@ -67,7 +70,8 @@ class Member:
         cmd = [self.claude_bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--include-hook-events", "--setting-sources", "project", "--settings", str(self._settings()),
                "--mcp-config", str(self._mcp_config()), "--strict-mcp-config", "--permission-mode", self.mode,
-               "--append-system-prompt", prompt, "--session-id", self.session, "--name", f"crew-{self.role}"]
+               "--append-system-prompt", prompt,
+               "--resume" if self.has_session else "--session-id", self.session, "--name", f"crew-{self.role}"]
         cmd += ["--plugin-dir", str(roles.build_plugin(self.role, self.state / "members" / f"{self.role}-plugin"))]
         if self.model:
             cmd += ["--model", self.model]
@@ -100,6 +104,14 @@ class Member:
             if self.busy or not self.pending:
                 return
             turn, self.pending = "\n\n".join(self.pending), []
+            if self.model_dirty and self.proc and self.proc.poll() is None:
+                old, self.proc = self.proc, None  # tiến trình cũ tự dừng; phiên được nối tiếp bằng --resume với model mới
+                try:
+                    old.stdin.close()
+                    old.terminate()
+                except OSError:
+                    pass
+            self.model_dirty = False
             if not self.proc or self.proc.poll() is not None:
                 self._start()
             self.busy = True
@@ -118,9 +130,11 @@ class Member:
                 ev = json.loads(line)
             except ValueError:
                 continue
+            self.has_session = True
             self._handle(ev)
         with self.lock:
-            self.busy = False
+            if proc is self.proc or self.proc is None:
+                self.busy = False
         if proc is self.proc:
             self.hub.set_status(self.role, "offline", "tiến trình đã dừng")
 
@@ -155,6 +169,13 @@ class Member:
                 self.busy = False
             self.hub.set_status(self.role, "done" if self.reported else "idle", "đã nộp báo cáo" if self.reported else "")
             self._pump()
+
+    def set_model(self, model: str) -> None:
+        """Model dùng từ lần giao việc kế tiếp (tiến trình đang chạy được khởi động lại khi rảnh)."""
+        with self.lock:
+            if model != (self.model or ""):
+                self.model, self.model_dirty = model or None, True
+        self.hub.set_model(self.role, model)
 
     def stop(self) -> None:
         p = self.proc

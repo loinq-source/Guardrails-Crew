@@ -34,7 +34,7 @@ class Hub:
     @staticmethod
     def _new(role: str, lang: str = DEFAULT_LANG) -> dict:
         return {"role": role, "name": name_of(role, lang), "title": title_of(role, lang), "status": "offline", "activity": "",
-                "tasks": 0, "messages": 0, "cost": 0.0, "branch": None}
+                "tasks": 0, "messages": 0, "cost": 0.0, "branch": None, "model": ""}
 
     # ------------------------------------------------------------------ sự kiện
     def emit(self, etype: str, /, **data) -> dict:
@@ -64,9 +64,15 @@ class Hub:
             changed = (m["status"], m["activity"]) != (status, activity)
             m["status"], m["activity"] = status, activity
         if changed:
-            self.emit("status", role=role, name=m["name"], title=m["title"], status=status, activity=activity)
+            self.emit("status", role=role, name=m["name"], title=m["title"], status=status, activity=activity, model=m.get("model", ""))
             if self.status_sink:
                 self.status_sink(role, status)
+
+    def set_model(self, role: str, model: str) -> None:
+        with self.lock:
+            m = self.members[role]
+            m["model"] = model
+        self.emit("status", role=role, name=m["name"], title=m["title"], status=m["status"], activity=m["activity"], model=model)
 
     def add_cost(self, role: str, usd: float) -> None:
         with self.lock:

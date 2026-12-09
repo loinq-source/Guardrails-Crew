@@ -97,9 +97,9 @@ class TeamFlow(unittest.TestCase):
         self.assertIn("chỉ coordinator", t.tool("backend", "grant_access", {"role": "frontend", "path": "x/**", "reason": "r"}))
         for bad in ("**", "/etc/passwd", "../x/**", ".git/hooks/**", ".env", "a/secrets/**", "~/x"):
             self.assertIn("bị từ chối", t.tool("coordinator", "grant_access", {"role": "frontend", "path": bad, "reason": "r"}), bad)
-        self.assertIn("lý do", t.tool("coordinator", "grant_access", {"role": "frontend", "path": "monitor/web/**", "reason": ""}))
+        self.assertIn("lý do", t.tool("coordinator", "grant_access", {"role": "frontend", "path": "infra/web/**", "reason": ""}))
         wt = t.members["frontend"].cwd
-        out = t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/monitor/web/**", "reason": "sửa giao diện"})
+        out = t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/infra/web/**", "reason": "sửa giao diện"})
         self.assertIn("đề xuất #1", out)
         self.assertEqual(t.grant_list(), [])  # chưa duyệt thì chưa có quyền
         t.members["frontend"].deliver = lambda *a: None
@@ -109,18 +109,18 @@ class TeamFlow(unittest.TestCase):
         self.assertIn("chỉ leader", t.tool("backend", "approve_access", {"id": 1}))
         t.hub.post("human", "leader", "ok đồng ý", "human")
         self.assertIn("đồng ý", t.tool("leader", "approve_access", {"id": 1}))
-        self.assertEqual(t.grant_list()[0]["glob"], "monitor/web/**")
+        self.assertEqual(t.grant_list()[0]["glob"], "infra/web/**")
         spec = importlib.util.spec_from_file_location("guardlib", Path(__file__).resolve().parent.parent / ".claude/hooks/guardlib.py")
         g = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(g)
         os.environ.update(CREW_GRANTS_FILE=str(t.grants_path), CREW_ROLE="frontend")
         try:
-            self.assertIn("monitor/web/**", g.apply_grants({"role": "frontend", "write": ["frontend/**"]})["write"])
+            self.assertIn("infra/web/**", g.apply_grants({"role": "frontend", "write": ["frontend/**"]})["write"])
             os.environ["CREW_ROLE"] = "qa"
             self.assertEqual(g.apply_grants({"role": "qa", "write": ["tests/**"]})["write"], ["tests/**"])
         finally:
             os.environ.pop("CREW_GRANTS_FILE"), os.environ.pop("CREW_ROLE")
-        self.assertIn("đã gỡ", t.tool("coordinator", "revoke_access", {"role": "frontend", "path": "monitor/web/**"}))
+        self.assertIn("đã gỡ", t.tool("coordinator", "revoke_access", {"role": "frontend", "path": "infra/web/**"}))
         self.assertEqual(t.grant_list(), [])
         t.stop()
 
@@ -129,15 +129,77 @@ class TeamFlow(unittest.TestCase):
         for m in t.members.values():
             m.deliver = lambda *a: None
         wt = t.members["frontend"].cwd
-        t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/a/**", "reason": "r"})
-        t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/b/**", "reason": "r"})
-        self.assertIn("đang chờ", t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/b/**", "reason": "r"}))
+        t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/infra/a/**", "reason": "r"})
+        t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/infra/b/**", "reason": "r"})
+        self.assertIn("đang chờ", t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/infra/b/**", "reason": "r"}))
         self.assertIn("chưa được duyệt", t.tool("leader", "approve_access", {"id": 1}))
         self.assertIn("từ chối", t.tool("leader", "deny_access", {"id": 1, "reason": "không cần"}))
         self.assertEqual(t.grant_list(), [])
         self.assertIn("đồng ý", t.decide(2, True, "human"))
-        self.assertEqual([g["glob"] for g in t.grant_list()], ["b/**"])
+        self.assertEqual([g["glob"] for g in t.grant_list()], ["infra/b/**"])
         self.assertIn("đã", t.tool("leader", "approve_access", {"id": 2}))
+        t.stop()
+
+    def test_leader_sets_model_per_member_and_sees_workload(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", model="sonnet", claude_bin="true")
+        for r, m in t.members.items():
+            m.deliver = t.hub.sink[r] = lambda *a: None
+        be = t.members["backend"]
+        self.assertEqual(t.hub.members["backend"]["model"], "sonnet")
+        self.assertIn("chỉ leader", t.tool("backend", "set_model", {"role": "qa", "model": "haiku"}))
+        self.assertIn("không hợp lệ", t.tool("leader", "set_model", {"role": "backend", "model": "gpt"}))
+        self.assertIn("không đổi", t.tool("leader", "set_model", {"role": "leader", "model": "haiku"}))
+        out = t.tool("leader", "send_message", {"to": "backend", "text": "sửa chính tả README", "model": "haiku"})
+        self.assertIn("model haiku", out)
+        self.assertIn("backend 1", out)
+        self.assertIn("Ít việc nhất", out)
+        self.assertEqual((be.model, be.model_dirty, t.hub.members["backend"]["model"]), ("haiku", True, "haiku"))
+        self.assertTrue(any(e["type"] == "status" and e["role"] == "backend" and e.get("model") == "haiku" for e in t.hub.events))
+        cmd = be._command()
+        self.assertEqual(cmd[cmd.index("--model") + 1], "haiku")
+        self.assertIn("--session-id", cmd)
+        be.has_session = True
+        self.assertIn("--resume", be._command())
+        self.assertIn("haiku", t.tool("leader", "list_team", {}))
+        self.assertIn("mặc định", t.tool("leader", "set_model", {"role": "backend", "model": "default"}))
+        t.stop()
+
+    def test_idle_team_without_finish_nudges_leader_then_gives_up(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        got = []
+        t.members["leader"].deliver = t.hub.sink["leader"] = lambda frm, kind, text: got.append(text)
+        t.say("làm X")
+        t._after_quiet()
+        self.assertIn("CHƯA báo kết quả", got[-1])
+        t.tool("leader", "send_message", {"to": "human", "text": "anh chọn A hay B?", "needs_reply": "true"})
+        n = len(got)
+        t._after_quiet()  # đang chờ người dùng trả lời: không nhắc
+        self.assertEqual(len(got), n)
+        t.say("chọn A")  # là câu trả lời, không phải yêu cầu mới
+        self.assertEqual(t.queue, [])
+        for _ in range(Team.NUDGE_MAX + 1):
+            t._after_quiet()
+        self.assertIsNone(t.open_task)
+        self.assertTrue(any(e["type"] == "message" and e["frm"] == "hệ thống" for e in t.hub.events))
+        t.stop()
+
+    def test_safe_grant_is_auto_approved_but_dangerous_waits_for_user(self):
+        from monitor import grants
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        for m in t.members.values():
+            m.deliver = lambda *a: None
+        wt = t.members["frontend"].cwd
+        out = t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/site/**", "reason": "dựng trang tĩnh"})
+        self.assertIn("tự duyệt", out)
+        self.assertEqual([g["glob"] for g in t.grant_list()], ["site/**"])
+        for path, why in (("docs/**", "xoá file cũ trong docs"), ("docs/**", "đọc token để gọi API"), (".github/workflows/**", "sửa CI"),
+                          ("infra/x/**", "sửa"), ("config/**", "cần đọc mật khẩu"), ("*.json", "sửa")):
+            self.assertTrue(grants.risk(path, why), (path, why))
+        self.assertEqual(grants.risk("site/**", "dựng trang tĩnh"), "")
+        out = t.tool("coordinator", "grant_access", {"role": "frontend", "path": "docs/**", "reason": "xoá file cũ"})
+        self.assertIn("nguy hiểm", out)
+        self.assertEqual([g["glob"] for g in t.grant_list()], ["site/**"])
+        self.assertIn("hỏi người dùng", t.tool("leader", "approve_access", {"id": 2}))
         t.stop()
 
     def test_team_memory_survives_runs_and_reaches_leader_prompt(self):
@@ -204,6 +266,16 @@ class TeamFlow(unittest.TestCase):
         t._release_next()  # vẫn bận
         self.assertEqual(len(got), n)
         t.members["backend"].busy = False
+        t._release_next()  # đội rảnh nhưng leader chưa báo kết quả: việc cũ chưa đóng
+        self.assertEqual(t.queue, ["việc mới"])
+        self.assertIn("evidence", t.tool("leader", "finish_task", {"result": "success", "summary": "xong"}))
+        self.assertIn("tried", t.tool("leader", "finish_task", {"result": "partial", "summary": "dở"}))
+        self.assertIn("chỉ leader", t.tool("backend", "finish_task", {"result": "success", "summary": "x", "evidence": "y"}))
+        t.members["backend"].busy = True
+        self.assertIn("còn đang làm", t.tool("leader", "finish_task", {"result": "success", "summary": "x", "evidence": "y"}))
+        t.members["backend"].busy = False
+        self.assertIn("đã báo", t.tool("leader", "finish_task", {"result": "success", "summary": "xong", "evidence": "pytest 5 passed"}))
+        self.assertTrue(any(e["type"] == "message" and e["to"] == "human" and "Hoàn thành 100%" in e["text"] and "pytest 5 passed" in e["text"] for e in t.hub.events))
         t._release_next()
         self.assertEqual(t.queue, [])
         self.assertEqual(got[-1][:2], ("human", "human"))

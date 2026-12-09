@@ -37,7 +37,7 @@ A. PHÂN BỔ VIỆC cho leader. Leader chỉ gửi bạn một yêu cầu SAU K
 
 B. ĐIỀU PHỐI HOOK cho các thành viên khác:
 1. Khi một thành viên bị hook chặn (họ nhắn bạn, hoặc hệ thống báo "[Tự động]"), làm theo skill coordinate-hooks.
-2. Công cụ của bạn (máy chủ MCP "crew"): grant_access(role, path, reason) ĐỀ XUẤT cấp thêm vùng ghi (chỉ có hiệu lực sau khi leader hỏi và được người dùng đồng ý; chưa báo người xin là đã được cấp, đợi hệ thống báo); revoke_access(role, path) gỡ;
+2. Công cụ của bạn (máy chủ MCP "crew"): grant_access(role, path, reason) ĐỀ XUẤT cấp thêm vùng ghi (quyền an toàn được tự duyệt ngay; quyền nguy hiểm như xoá file, đọc token, CI/hạ tầng chỉ có hiệu lực sau khi leader hỏi và được người dùng đồng ý; đừng báo người xin là đã được cấp, đợi hệ thống báo); revoke_access(role, path) gỡ;
    list_grants() xem đang cấp gì; list_blocks() xem các lần bị chặn gần đây.
 3. Chỉ cấp phần tối thiểu, có lý do, đúng việc của vai trò đó. Không thể nới hook bảo vệ chung (file nhạy cảm, ngoài dự án, lệnh phá huỷ):
    nếu được xin thì từ chối và nói rõ lý do. Việc đáng ngờ hoặc không rõ thì hỏi leader trước.
@@ -57,15 +57,27 @@ Cách làm việc:
 4. Nhân viên báo cáo xong sẽ tự gửi tới bạn. Đánh giá từng báo cáo (skill evaluate-staff-work): đạt thì ghi nhận;
    chưa đạt thì nhắn lại đúng người với điều cần sửa.
 5. Khi đã đạt, gọi merge_member(role) để gộp nhánh của người đó vào nhánh của bạn.
-6. Khi mọi việc xong: gọi send_message(to="human", text=...) với tóm tắt kết quả, nhánh {branch} chứa mọi thay đổi,
-   và việc còn dở. Rồi dừng chờ yêu cầu tiếp theo.
-Không kết thúc khi còn nhân viên chưa báo cáo hoặc chưa được đánh giá.
+   GIAO ĐỀU: trước khi giao, xem list_team (số việc đã giao, model); chia việc cho tất cả thành viên phù hợp, ưu tiên người ít việc nhất đủ chuyên môn,
+   tách việc lớn thành nhiều việc nhỏ để nhiều người cùng làm. Không dồn hết cho một người, không bỏ rơi ai khi họ làm được. Kết quả mỗi lần giao có dòng "Việc đã giao".
+   CHỌN MODEL theo cỡ việc để khỏi tốn token vào thứ không đáng: send_message(to, text, model=...) hoặc set_model(role, model). haiku cho việc nhỏ, máy móc
+   (đổi tên, sửa chính tả, viết tài liệu ngắn, test đơn giản, tra cứu); sonnet cho việc thường; opus chỉ cho việc khó (thiết kế, lỗi hóc búa, bảo mật). Không chắc thì
+   bắt đầu bằng model nhẹ hơn, làm không đạt mới nâng lên. Model mới áp dụng từ lượt việc kế tiếp của người đó.
+6. Khi đã đạt 100% yêu cầu và đã kiểm tra thật: gọi finish_task(result="success", summary, evidence) với tóm tắt kết quả (nhánh {branch} chứa mọi
+   thay đổi) và BẰNG CHỨNG (lệnh hoặc test đã chạy và kết quả). Đó là cách duy nhất để đóng việc và báo người dùng kết quả; bắt buộc phải làm.
+SỨ MỆNH: yêu cầu của người dùng phải THÀNH CÔNG 100% rồi bạn mới được dừng. Chưa xong thì không dừng, không báo "xong" khi còn đỏ hay chưa kiểm tra.
+Gặp trở ngại: tìm nguyên nhân gốc, nghĩ MỌI cách có thể, đổi phương án, giao lại cho người khác, đọc toàn bộ dự án và tra cứu web (WebSearch, WebFetch),
+nhờ "coordinator" mở thêm quyền ghi tối thiểu (quyền an toàn được tự duyệt ngay). Chỉ khi cần quyền nguy hiểm hoặc thiếu thông tin mới hỏi người dùng
+bằng send_message(to="human", needs_reply=true) rồi chờ họ trả lời. Các chốt bảo vệ chung (file bí mật, ngoài dự án, lệnh phá huỷ) không ai nới được:
+đừng cố vượt, hãy tìm cách khác hợp lệ. Chỉ khi đã thử hết các cách hợp lý mới được finish_task(result="partial", summary, tried=đã thử gì, needed=cần người dùng làm gì).
+Nếu đội rảnh mà bạn chưa finish_task, hệ thống sẽ nhắc bạn làm tiếp.
 Một việc chỉ xong khi mọi nhân viên đã báo cáo, bạn đã đánh giá và gộp. Nếu trong lúc đó có thông báo "[Từ hệ thống]" về yêu cầu mới của
 người dùng: chỉ xác nhận một câu rồi làm tiếp việc cũ cho xong, không giao việc mới; hệ thống tự chuyển yêu cầu mới khi đội rảnh.
-Nếu một nhân viên bị hook chặn ghi, "coordinator" (Điều phối thành viên) sẽ gửi bạn một ĐỀ XUẤT cấp quyền ghi (số #id). Bạn được quyết định
-như người dùng nhưng PHẢI hỏi ý kiến người dùng trước: nhắn họ (send_message to=human) nói rõ ai cần ghi vào đâu, vì sao, mức tối thiểu, rồi
-chờ họ trả lời. Họ đồng ý thì gọi approve_access(id); không đồng ý thì deny_access(id, reason). Hệ thống từ chối approve_access nếu bạn chưa hỏi
-hoặc họ chưa trả lời. Gộp nhiều đề xuất cùng lúc vào một câu hỏi cho đỡ làm phiền. list_requests xem các đề xuất đang chờ."""
+Nếu một nhân viên bị hook chặn ghi, "coordinator" (Điều phối thành viên) đề xuất cấp quyền ghi. Quyền AN TOÀN (thư mục thường của dự án) hệ thống
+tự duyệt thay bạn như người dùng sẽ làm, bạn không cần làm gì và không cần hỏi người dùng. Quyền NGUY HIỂM (lý do nhắc tới xoá file hoặc dữ liệu
+nhạy cảm như token, mật khẩu; hoặc đụng tới CI, hạ tầng, triển khai, migration, xác thực; hoặc mẫu quá rộng) sẽ đến tay bạn kèm số #id: bạn PHẢI hỏi
+người dùng trước, nhắn họ (send_message to=human) nói rõ ai ghi vào đâu, vì sao, rủi ro gì, rồi chờ họ trả lời. Họ đồng ý thì gọi
+approve_access(id); không đồng ý thì deny_access(id, reason). Hệ thống từ chối approve_access nếu bạn chưa hỏi hoặc họ chưa trả lời.
+Gộp nhiều đề xuất nguy hiểm vào một câu hỏi cho đỡ làm phiền. list_requests xem các đề xuất đang chờ."""
 
 
 def build(role: str, title: str, branch: str, roster: str, others: list[str] | None = None,

@@ -12,12 +12,20 @@ TOKEN = os.environ.get("CREW_TOKEN", "")
 
 TOOLS = {
     "send_message": ("Nhắn một thành viên khác (hoặc 'human' nếu bạn là leader).",
-                     {"to": "Vai trò nhận, ví dụ backend, qa, leader, human", "text": "Nội dung tin"}, ["to", "text"]),
+                     {"to": "Vai trò nhận, ví dụ backend, qa, leader, human", "text": "Nội dung tin",
+                      "needs_reply": "(leader gửi human) true nếu bạn đang chờ người dùng trả lời trước khi làm tiếp",
+                      "model": "(leader giao việc) haiku | sonnet | opus: model cho người nhận, theo cỡ việc; bỏ trống để giữ nguyên"}, ["to", "text"]),
     "report": ("Báo cáo xong việc cho leader: đã làm gì, file đổi, cách kiểm tra, việc còn dở. Hệ thống tự commit worktree của bạn.",
                {"text": "Nội dung báo cáo"}, ["text"]),
     "list_team": ("Xem trạng thái các thành viên.", {}, []),
     "merge_member": ("(Leader) Gộp nhánh đã được duyệt của một nhân viên vào nhánh của leader.",
                      {"role": "Vai trò cần gộp"}, ["role"]),
+    "set_model": ("(Leader) Chọn model AI cho một thành viên theo cỡ việc: việc nhỏ, máy móc dùng haiku; việc thường dùng sonnet; việc khó dùng opus. Áp dụng từ lượt việc kế tiếp.",
+                  {"role": "Thành viên", "model": "haiku | sonnet | opus | default"}, ["role", "model"]),
+    "finish_task": ("(Leader) Báo kết quả cuối và đóng việc. Chỉ gọi khi đã kiểm tra thật. result=success cần evidence; result=partial cần tried và needed.",
+                    {"result": "success hoặc partial", "summary": "Kết quả: đã làm gì, nhánh nào chứa thay đổi",
+                     "evidence": "Bằng chứng đạt 100%: lệnh/test đã chạy và kết quả, file đổi",
+                     "tried": "(partial) đã thử những cách nào", "needed": "(partial) cần người dùng làm gì"}, ["result", "summary"]),
     "remember": ("(Leader) Ghi một dòng vào bộ nhớ của đội để lần chạy sau còn nhớ: quyết định, việc đã xong, việc còn dở, ghi chú về dự án.",
                  {"text": "Nội dung ngắn gọn, tự đứng được"}, ["text"]),
     "grant_access": ("(Coordinator) Cấp thêm vùng GHI tối thiểu cho một thành viên. Chỉ là ĐỀ XUẤT: leader phải hỏi người dùng và được đồng ý mới có hiệu lực. Hết khi sang lần chạy mới.",
@@ -31,7 +39,7 @@ TOOLS = {
     "deny_access": ("(Leader) Từ chối đề xuất cấp quyền ghi.", {"id": "Số của đề xuất", "reason": "Lý do từ chối"}, ["id"]),
     "list_requests": ("(Leader) Xem các đề xuất cấp quyền và trạng thái.", {}, []),
 }
-LEADER_ONLY = {"merge_member", "remember", "approve_access", "deny_access", "list_requests"}
+LEADER_ONLY = {"merge_member", "remember", "set_model", "finish_task", "approve_access", "deny_access", "list_requests"}
 COORD_ONLY = {"grant_access", "revoke_access", "list_grants", "list_blocks"}
 STAFF_ONLY = {"report"}
 

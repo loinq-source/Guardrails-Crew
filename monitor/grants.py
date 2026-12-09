@@ -8,12 +8,34 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from pathlib import Path
 
 PROTECTED = {".git", ".claude", ".crewhub", ".ssh", ".aws", ".kube", ".gnupg", ".terraform", "node_modules"}
 PROTECTED_SUFFIX = (".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfvars")
 _lock = threading.Lock()
+
+# Quyền nguy hiểm: leader phải hỏi người dùng. Còn lại leader tự duyệt.
+RISKY_REASON = re.compile(r"xo[áa]|x[óo]a|delete|remove|\brm\b|drop\b|purge|wipe|token|secret|password|m[ậa]t kh[ẩa]u|credential|api[ _-]?key|private key|"
+                          r"kho[áa] b[íi] m[ậa]t|nh[ạa]y c[ảa]m|sensitive|\.env|cookie|session", re.I)
+RISKY_SEGMENT = re.compile(r"^(\.github|infra|deploy|deployment|terraform|k8s|helm|ci|workflows|migrations?|release|prod|production)$|"
+                           r"^dockerfile|token|credential|passw|auth|cert|private", re.I)
+
+
+def risk(glob: str, reason: str) -> str:
+    """'' nếu quyền ghi an toàn để leader tự duyệt; ngược lại là lý do nguy hiểm (leader phải hỏi người dùng)."""
+    m = RISKY_REASON.search(reason or "")
+    if m:
+        return f"lý do nhắc tới «{m.group(0)}» (xoá file hoặc dữ liệu nhạy cảm)"
+    parts = glob.split("/")
+    for seg in parts:
+        if RISKY_SEGMENT.search(seg):
+            return f"đụng tới «{seg}» (CI, hạ tầng, triển khai, migration hoặc xác thực)"
+    if len(parts) < 2 and any(c in glob for c in "*?["):
+        return "mẫu rộng ở thư mục gốc dự án"
+    return ""
+
 
 
 def clean(path: str, worktree: Path | None = None) -> str:

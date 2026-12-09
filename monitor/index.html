@@ -127,7 +127,7 @@ body.chat-closed #chat{display:none}
 .msg .wait{font-size:10px;padding:0 7px;border-radius:99px;background:var(--warn-soft);color:var(--warn)}
 form{display:flex;gap:8px;align-items:flex-end;padding:12px 14px;border-top:1px solid var(--line)}
 input[type=text],#in{flex:1;min-width:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:var(--panel2);color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
-#in{resize:none;max-height:140px;line-height:1.4;overflow-y:auto;display:block}
+#in{resize:none;line-height:1.4;overflow:hidden;display:block;box-sizing:border-box;scrollbar-width:none}#in::-webkit-scrollbar{display:none}
 input[type=text]:focus,#in:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
 button{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border:0;border-radius:12px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;transition:filter .15s,transform .1s}
 button:hover{filter:brightness(1.08)}button:active{transform:scale(.97)}
@@ -290,14 +290,14 @@ function fresh(){return{members:{},order:[],msgs:[],cost:0,start:null,team:"",tr
 function apply(s,e){
   if(!s.start)s.start=e.ts;
   if(e.type==="team"){s.team=e.name;s.dept=e.dept}
-  else if(e.type==="status"){const m=s.members[e.role]||(s.members[e.role]={role:e.role,tasks:0,msgs:0});if(!s.order.includes(e.role))s.order.push(e.role);Object.assign(m,{status:e.status,activity:e.activity,name:e.name,title:e.title})}
+  else if(e.type==="status"){const m=s.members[e.role]||(s.members[e.role]={role:e.role,tasks:0,msgs:0});if(!s.order.includes(e.role))s.order.push(e.role);Object.assign(m,{status:e.status,activity:e.activity,model:e.model||"",name:e.name,title:e.title})}
   else if(e.type==="queue"){s.queued=e.count}
   else if(e.type==="message"){s.msgs.push(e);for(const r of[e.frm,e.to]){const m=s.members[r];if(m)m.msgs++}if(e.kind==="task"&&s.members[e.to])s.members[e.to].tasks++}
   else if(e.type==="config"){s.config={configured:!!e.configured,lang:e.lang,manager:e.manager||""}}
   else if(e.type==="trace"){(s.trace[e.role]||(s.trace[e.role]=[])).push(e)}
   else if(e.type==="session"){s.sessions[e.role]={session:e.session,cwd:e.cwd}}
   else if(e.type==="grant"){
-    if(e.action==="request"){(s.access||(s.access={}))[e.id]={id:e.id,role:e.role,glob:e.glob,reason:e.reason};s.msgs.push({sys:tr("accAsk",e.role,e.glob),bad:0})}
+    if(e.action==="request"){(s.access||(s.access={}))[e.id]={id:e.id,role:e.role,glob:e.glob,reason:e.reason,danger:e.danger||""};if(e.danger)s.msgs.push({sys:"⚠ "+tr("accAsk",e.role,e.glob)+" — "+e.danger,bad:1})}
     else{if(s.access)delete s.access[e.id];s.msgs.push({sys:e.action==="grant"?tr("grantOk",e.role,e.glob):e.action==="deny"?tr("accDenied",e.role,e.glob):tr("grantRevoked",e.role,e.glob),bad:e.action==="deny"?1:0})}}
   else if(e.type==="hook"){s.msgs.push({sys:`${e.role}: hook ${e.hook} ${e.outcome==="blocked"?tr("hookBlocked"):tr("hookErr")} — ${e.detail}`,bad:1})}
   else if(e.type==="merge"){s.msgs.push({sys:e.ok?tr("mergeOk",e.role):tr("mergeBad",e.role,e.detail),bad:!e.ok})}
@@ -305,13 +305,13 @@ function apply(s,e){
 function renderAccess(s){
   const bar=$("accessBar"),list=Object.values(s.access||{}),key=JSON.stringify(list)+UI;
   if(bar.dataset.k===key)return;bar.dataset.k=key;bar.hidden=!list.length;
-  bar.innerHTML=list.map(a=>`<div class="ar"><span>🛂 ${tr("accAsk",esc((s.members[a.role]||{}).title||a.role),`<code>${esc(a.glob)}</code>`)} <i class="mut">${esc(a.reason)}</i></span><button type="button" data-ac="${a.id}" data-ok="1">${tr("accOk")}</button><button type="button" class="ghost" data-ac="${a.id}">${tr("accNo")}</button></div>`).join("");
+  bar.innerHTML=list.map(a=>`<div class="ar"><span>${a.danger?"⚠️":"🛂"} ${tr("accAsk",esc((s.members[a.role]||{}).title||a.role),`<code>${esc(a.glob)}</code>`)} <i class="mut">${esc(a.reason)}</i>${a.danger?` <b>${esc(a.danger)}</b>`:""}</span><button type="button" data-ac="${a.id}" data-ok="1">${tr("accOk")}</button><button type="button" class="ghost" data-ac="${a.id}">${tr("accNo")}</button></div>`).join("");
 }
-$("accessBar").addEventListener("click",ev=>{const b=ev.target.closest("[data-ac]");if(b)fetch("/api/access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+b.dataset.ac,approve:b.dataset.ok==="1"})})});
+$("accessBar").addEventListener("click",ev=>{const b=ev.target.closest("[data-ac]");if(b){b.disabled=true;fetch("/api/access",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({id:+b.dataset.ac,approve:b.dataset.ok==="1"})}).then(r=>{if(!r.ok)b.disabled=false})}});
 function build(n){const s=fresh();for(const e of events.slice(0,n))apply(s,e);return s}
 function node(r,x,y,m){
   const st=m?m.status:"offline";
-  return`<div class="node ${st}${speaking===r?" talking":""}" style="left:${x}px;top:${y}px"><div class="av">${ICON[r]||"🤖"}</div><div class="t">${esc(r==="human"?(state.config.manager||tr("you")):(m&&m.name)||r)}</div><div class="r">${esc(r==="human"?tr("user"):r)}</div>`+
+  return`<div class="node ${st}${speaking===r?" talking":""}" style="left:${x}px;top:${y}px"><div class="av">${ICON[r]||"🤖"}</div><div class="t">${esc(r==="human"?(state.config.manager||tr("you")):(m&&m.name)||r)}</div><div class="r">${esc(r==="human"?tr("user"):r)}${m&&m.model?` · ${esc(m.model)}`:""}</div>`+
     (r==="human"?"":`<span class="badge">${tr("st_"+st)}</span><div class="act" title="${esc(m&&m.activity||"")}">${esc(m&&m.activity||"")}</div><div class="stat"><span>${tr("jobs")} ${m?m.tasks:0}</span><span>${tr("msgs")} ${m?m.msgs:0}</span></div>`)+`</div>`}
 function render(){
   const n=live?events.length:+$("slider").value;const s=state=build(n);
@@ -495,8 +495,8 @@ $("viewBtn").onclick=async()=>{
   LS.set("crewhub.view","3d");await try3d();
 };
 $("releaseNow").onclick=()=>fetch("/api/release",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:"{}"});
-const grow=()=>{const i=$("in");i.style.height="auto";i.style.height=Math.min(i.scrollHeight,140)+"px"};
-$("in").addEventListener("input",grow);
+const grow=()=>{const i=$("in"),cap=innerHeight*.45;i.style.height="auto";const h=i.scrollHeight+(i.offsetHeight-i.clientHeight);i.style.height=Math.min(h,cap)+"px";i.style.overflowY=h>cap?"auto":"hidden"};
+$("in").addEventListener("input",grow);addEventListener("resize",grow);
 $("in").addEventListener("keydown",ev=>{if(ev.key==="Enter"&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$("f").requestSubmit()}});
 $("f").onsubmit=async ev=>{ev.preventDefault();const t=$("in").value.trim();if(!t)return;$("in").value="";grow();
   await fetch("/api/say",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({text:t})})};
