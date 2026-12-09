@@ -25,6 +25,7 @@ header{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:10px 16p
 header h1{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:var(--panel2);color:var(--mut);font-size:12px;font-weight:500}
 .pill.team{background:var(--acc-soft);color:var(--acc)}
+.pill[hidden]{display:none}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
 .pill.live .dot{background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:ping 1.8s infinite}
 .pill.replay .dot{background:var(--warn)}
@@ -75,12 +76,29 @@ body.chat-closed #chat{display:none}
 #hud3d .hint{position:absolute;left:14px;bottom:10px;font-size:12px;color:var(--mut)}
 #hud3d button{position:absolute;right:12px;bottom:10px;pointer-events:auto}
 #loading3d{position:absolute;left:14px;top:12px;font-size:12px;color:var(--mut)}
+.tabs{display:flex;gap:4px}
+.tab{background:transparent;color:var(--mut);border:0;padding:5px 12px;border-radius:99px;font-weight:600;font-size:13px}
+.tab.on{background:var(--acc-soft);color:var(--acc)}.tab:hover{filter:none;color:var(--ink)}
+#sess{display:none;flex:1;min-height:0;flex-direction:column}
+#chat.sess #sess{display:flex}#chat.sess #msgs,#chat.sess #f{display:none}
+.sbar{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}
+.sbar .chip{cursor:pointer;border:0;padding:3px 10px;font-size:12px}.sbar .chip.on{background:var(--acc);color:#fff}
+#log{flex:1;overflow:auto;margin:0;padding:12px 14px;background:#0f1222;color:#d9def5;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+#log .l{margin:0 0 7px}#log .tool{color:#8fb4ff}#log .tool b{color:#b4c8ff}#log .think{color:#8a90ad;font-style:italic}
+#log .res{color:#9fb0a6;padding-left:12px;border-left:2px solid #2c3354}#log .res.err{color:#ff8e93;border-color:#ff6b70}
+#log .txt{color:#f0f2ff}#log .cur{display:inline-block;width:7px;height:13px;background:#8fb4ff;vertical-align:-2px;animation:blink2 1s steps(2) infinite}
+@keyframes blink2{50%{opacity:0}}
+.sfoot{padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+.sfoot code{display:block;margin-top:5px;padding:7px 9px;border-radius:8px;background:var(--panel2);color:var(--ink);font:11.5px ui-monospace,Menlo,monospace;word-break:break-all}
+.sfoot button{padding:3px 10px;font-size:12px;margin-top:6px}
 #chat{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 #chat h3{margin:0;padding:14px 16px;font-size:14px;font-weight:650;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
 #chat h3 .mut{font-weight:500;font-size:12px;color:var(--mut)}
 #msgs{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
 .empty{margin:auto;text-align:center;color:var(--mut);padding:20px}.empty .big{font-size:34px}
-.msg{display:flex;gap:9px;align-items:flex-end;animation:in .25s ease-out}
+.msg{display:flex;gap:9px;align-items:flex-end}
+.msg.fresh{animation:in .25s ease-out}
+#list,#typers{display:flex;flex-direction:column;gap:14px}#typers:empty{display:none}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 .msg .ava{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:15px;background:var(--panel2);border:1px solid var(--line)}
 .msg .col{min-width:0;max-width:82%}
@@ -99,6 +117,9 @@ body.chat-closed #chat{display:none}
 .typing .h{font-style:italic}
 .sys{font-size:11.5px;color:var(--mut);text-align:center;background:var(--panel2);border-radius:99px;padding:3px 12px;align-self:center}.sys.bad{color:var(--bad)}
 
+#queueBar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);background:var(--warn-soft);color:var(--warn);font-size:12.5px}
+#queueBar[hidden]{display:none}#queueBar span{flex:1}#queueBar button{padding:3px 10px;font-size:12px}
+.msg .wait{font-size:10px;padding:0 7px;border-radius:99px;background:var(--warn-soft);color:var(--warn)}
 form{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
 input[type=text]{flex:1;min-width:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:var(--panel2);color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
 input[type=text]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
@@ -110,6 +131,33 @@ footer{grid-column:1/3;display:flex;gap:12px;align-items:center;padding:10px 16p
 #slider{flex:1;accent-color:var(--acc)}
 .mut{color:var(--mut)}#pos{min-width:64px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
 
+header{flex-wrap:wrap}
+.talking .av,.node.talking{box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 35%,transparent);animation:talk 1s ease-in-out infinite}
+@keyframes talk{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--acc) 12%,transparent)}}
+#welcome{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(10px);padding:16px;overflow:auto}
+#welcome[hidden]{display:none}
+.wbox{width:min(480px,100%);padding:26px;display:flex;flex-direction:column;gap:16px}
+.wbox h2{margin:0;font-size:21px;letter-spacing:-.01em}.wbox p{margin:0;color:var(--mut)}
+.wbox label,.wsec>b{font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px}
+.wbox input[type=text]{width:100%;flex:none}
+.langs{display:flex;gap:8px;flex-wrap:wrap}.langs .chip{border:1px solid var(--line);cursor:pointer;padding:7px 16px;font-size:13px;background:var(--panel2);color:var(--ink)}
+.langs .chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#ready{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:13px}
+#ready li i{font-style:normal;display:inline-block;width:20px;font-weight:700}#ready .ok i{color:var(--ok)}#ready .bad i{color:var(--bad)}
+#wWarn{color:var(--warn);font-size:12.5px;margin:0}
+#setup{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--ink);box-shadow:var(--shadow);padding:0;width:min(860px,94vw);max-height:88vh}
+#setup::backdrop{background:rgba(10,12,30,.5);backdrop-filter:blur(3px)}
+#setup header{position:sticky;top:0;z-index:2;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;background:var(--panel);align-items:flex-start;padding:16px 20px}
+#setup header h2{margin:0;font-size:17px}#setup header p{margin:2px 0 0;color:var(--mut);font-size:12.5px}
+#setBody{padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.setlang{grid-column:1/-1;font-size:13px}
+.gchip{display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 10px;margin:2px 4px 2px 0;border-radius:99px;background:var(--acc-soft);font-size:12px}.gchip code{font-size:11.5px}.gchip .x{padding:0 7px}
+.mem{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel2)}.mem h4{margin:0 0 6px;font-size:14px}
+.grp{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:8px 0 3px}
+.row{display:flex;align-items:center;gap:9px;padding:3px 0;cursor:pointer;font-size:13px}.row input{position:absolute;opacity:0}
+.row i{width:30px;height:17px;border-radius:99px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.row i:after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s}
+.row input:checked+i{background:var(--ok)}.row input:checked+i:after{transform:translateX(13px)}.row input:focus-visible+i{outline:2px solid var(--acc);outline-offset:2px}
 @media(max-width:900px){
   body{grid-template-columns:1fr;grid-template-rows:auto minmax(260px,45vh) minmax(320px,1fr) auto;height:auto;min-height:100%}
   header,footer{grid-column:1}
@@ -117,47 +165,137 @@ footer{grid-column:1/3;display:flex;gap:12px;align-items:center;padding:10px 16p
 }
 </style></head><body>
 <header class="card"><div class="logo">C</div><h1>Crew Hub</h1><span class="pill team" id="team" hidden></span><span class="sp"></span>
-  <span class="pill" id="clock"></span><span class="pill" id="cost" hidden></span><button class="ghost tog" id="viewBtn" type="button" title="Chuyển 3D / 2D">🧊 Xem 3D</button><button class="ghost tog" id="toggleChat" title="Đóng/mở khung trao đổi">💬 <span id="togText">Ẩn trao đổi</span><span class="n" id="unread" hidden></span></button><span class="pill live" id="mode"><span class="dot"></span><span id="modeText">Trực tiếp</span></span></header>
+  <span class="pill" id="clock"></span><span class="pill" id="cost" hidden></span><button class="ghost tog" id="voiceBtn" type="button" aria-pressed="false"></button><button class="ghost tog" id="openSet" type="button" data-i="settings"></button><button class="ghost tog" id="viewBtn" type="button" data-t="viewTip"></button><button class="ghost tog" id="toggleChat" data-t="chatTip">💬 <span id="togText"></span><span class="n" id="unread" hidden></span></button><span class="pill live" id="mode"><span class="dot"></span><span id="modeText"></span></span></header>
 <div id="map" class="card"><div id="stage"><svg id="lines"></svg></div><div id="gl"></div><div id="labels"></div>
-<div id="hud3d"><span class="hint">Kéo để xoay · cuộn để zoom</span><button class="ghost" id="camReset" type="button" title="Đặt lại camera">⟲ Đặt lại góc nhìn</button></div><div id="loading3d" hidden>Đang tải cảnh 3D…</div></div>
-<div id="chat" class="card"><h3><span>Trao đổi <span id="count"></span></span><button class="x" id="closeChat" title="Đóng" aria-label="Đóng khung trao đổi">×</button></h3><div id="msgs"></div>
-<form id="f"><input type="text" id="in" placeholder="Nhập yêu cầu cho đội…" autocomplete="off"><button>Gửi</button></form></div>
-<footer class="card"><button class="ghost" id="restart">⏮ Xem từ đầu</button><input type="range" id="slider" min="0" max="0" value="0"><span class="mut" id="pos"></span><button class="ghost" id="live">● Trực tiếp</button></footer>
+<div id="hud3d"><span class="hint" data-i="hint3d"></span><button class="ghost" id="camReset" type="button" data-t="camTip" data-i="resetCam"></button></div><div id="loading3d" hidden data-i="loading3d"></div></div>
+<div id="chat" class="card"><h3><span class="tabs"><button class="tab on" id="tabChat" type="button"><span data-i="tabChat"></span> <span id="count"></span></button><button class="tab" id="tabSess" type="button" data-i="tabSess"></button></span><button class="x" id="closeChat" data-t="close" aria-label="close">×</button></h3><div id="msgs"><div id="list"></div><div id="typers"></div></div>
+<div id="sess"><div class="sbar" id="sbar"></div><pre id="log"></pre><div class="sfoot" id="sfoot"></div></div>
+<div id="queueBar" hidden><span id="queueText"></span><button class="ghost" id="releaseNow" type="button" data-i="qNow"></button></div>
+<form id="f"><input type="text" id="in" data-p="ph" autocomplete="off"><button data-i="send"></button></form></div>
+<footer class="card"><button class="ghost" id="restart" data-i="restart"></button><input type="range" id="slider" min="0" max="0" value="0"><span class="mut" id="pos"></span><button class="ghost" id="live" data-i="live"></button></footer>
+<div id="welcome" hidden><div class="wbox card"><div class="logo">C</div><h2 data-i="wTitle"></h2><p data-i="wSub"></p>
+  <div class="wsec"><b data-i="wLang"></b><div class="langs" id="langs"></div></div>
+  <div class="wsec"><label for="mgr" data-i="wName"></label><input type="text" id="mgr" data-p="wNameHint" maxlength="40" autocomplete="off"></div>
+  <div class="wsec"><b data-i="wReady"></b><ul id="ready"></ul><p id="wWarn" data-i="wWarn" hidden></p></div>
+  <button id="enter" type="button" data-i="wEnter"></button></div></div>
+<dialog id="setup"><header class="card"><div style="flex:1"><h2 data-i="sTitle"></h2><p data-i="sSub"></p></div>
+  <button class="ghost" id="resetSet" type="button" data-i="sReset"></button><button class="ghost" id="closeSet" type="button" data-t="close">×</button></header><div id="setBody"></div></dialog>
 <script>
-const ICON={leader:"🧑‍💼",backend:"🛠️",frontend:"🎨",mobile:"📱",qa:"🧪",devops:"🚀",security:"🛡️",dba:"🗄️",lead:"🧭",ba:"📋",ux:"✏️",pm:"📅",da:"📊",doc:"📝",cs:"💬",human:"🙂"};
-const TITLES={human:"Bạn",leader:"Trưởng nhóm"};const LABEL={working:"Đang làm",idle:"Rảnh",done:"Đã nộp báo cáo",offline:"Chưa mở"};
-const KIND={task:"giao việc",report:"báo cáo",chat:"trao đổi",human:"yêu cầu"};
+const ICON={leader:"🧑‍💼",backend:"🛠️",frontend:"🎨",mobile:"📱",qa:"🧪",devops:"🚀",security:"🛡️",dba:"🗄️",lead:"🧭",ba:"📋",ux:"✏️",pm:"📅",da:"📊",doc:"📝",cs:"💬",human:"🙂",coordinator:"🛂"};
+let sessRole="",sessTab=false,state=null;
 let events=[],live=true,seen=0,mode="2d",dirty=true;
 const reduced=matchMedia("(prefers-reduced-motion:reduce)");
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const CHAT_KEY="crewhub.chat";
 function setChat(open){document.body.classList.toggle("chat-closed",!open);localStorage.setItem(CHAT_KEY,open?"1":"0");
-  $("togText").textContent=open?"Ẩn trao đổi":"Hiện trao đổi";if(open)seen=events.filter(e=>e.type==="message").length;render()}
+  $("togText").textContent=tr(open?"hideChat":"showChat");if(open)seen=events.filter(e=>e.type==="message").length;render()}
 const chatOpen=()=>!document.body.classList.contains("chat-closed");
 const $=id=>document.getElementById(id);
+const I18N={
+vi:{grantOk:"🛂 Đã cấp cho {0} quyền ghi {1}",grantRevoked:"Đã gỡ quyền ghi {1} của {0}",grantsTitle:"Quyền ghi đã cấp thêm",revoke:"Gỡ",noGrants:"Chưa cấp thêm quyền nào",qNow:"Làm ngay",qWait:"⏳ đang chờ",qBar:"{0} yêu cầu mới đang chờ đội xong việc hiện tại",dept_dev:"Kỹ thuật",dept_product:"Sản phẩm",dept_data:"Dữ liệu",dept_support:"Tài liệu và hỗ trợ",view3d:"🧊 Xem 3D",view2d:"▦ Xem 2D",viewTip:"Chuyển 3D / 2D",hideChat:"Ẩn trao đổi",showChat:"Hiện trao đổi",chatTip:"Đóng/mở khung trao đổi",close:"Đóng",
+ hint3d:"Kéo để xoay · cuộn để zoom",resetCam:"⟲ Đặt lại góc nhìn",camTip:"Đặt lại camera",loading3d:"Đang tải cảnh 3D…",
+ tabChat:"Trao đổi",tabSess:"Phiên Claude",count:"{0} tin",ph:"Nhập yêu cầu cho đội…",send:"Gửi",restart:"⏮ Xem từ đầu",live:"● Trực tiếp",liveText:"Trực tiếp",replay:"Xem lại",
+ st_working:"Đang làm",st_idle:"Rảnh",st_done:"Đã nộp báo cáo",st_offline:"Chưa mở",k_task:"giao việc",k_report:"báo cáo",k_chat:"trao đổi",k_human:"yêu cầu",
+ you:"Bạn",user:"Người dùng",jobs:"Việc",msgs:"Tin",typing:"đang soạn…",empty:"Chưa có trao đổi nào.",emptyHint:"Nhập yêu cầu bên dưới để giao việc cho đội.",min:"{0} phút",
+ noOut:"(không có đầu ra)",sessIdle:"{0} chưa làm gì. Giao việc ở tab Trao đổi để thấy luồng chạy ở đây.",sessNone:"Chưa có thành viên nào.",
+ sessFoot:"Mở phiên thật này trong terminal (nên chờ khi người này đang rảnh):",copy:"Sao chép lệnh",copied:"Đã chép ✓",copyFail:"Không chép được, hãy bôi đen lệnh",
+ hookBlocked:"đã chặn",hookErr:"lỗi",mergeOk:"Gộp {0}: xong",mergeBad:"Gộp {0}: xung đột — {1}",
+ voice:"Giọng nói",voiceOn:"🔊 Giọng nói: bật",voiceOff:"🔇 Giọng nói: tắt",noVoice:"Trình duyệt này chưa có giọng đọc cho ngôn ngữ đã chọn",settings:"⚙ Cài đặt đội",
+ wTitle:"Chào mừng đến Crew Hub",wSub:"Chọn ngôn ngữ và cách các thành viên gọi bạn trước khi vào.",wLang:"Ngôn ngữ của đội",wName:"Tên của bạn",wNameHint:"Ví dụ: Tuấn (có thể bỏ trống)",
+ wReady:"Kiểm tra sẵn sàng",wEnter:"Vào làm việc",wChecking:"Đang kiểm tra…",wWarn:"Còn thiếu một số thứ, đội có thể không chạy được.",
+ c_python:"Python 3.9 trở lên",c_git:"git",c_claude:"Claude Code (lệnh claude)",c_login:"Đã đăng nhập Claude Code",c_repo:"Dự án là git repo có commit",
+ h_python:"Cài Python 3.9+",h_git:"Cài git",h_claude:"Cài Claude Code",h_login:"Chạy claude rồi gõ /login",h_repo:"Chạy git init và tạo một commit",
+ sTitle:"Cài đặt đội",sSub:"Bật/tắt skill và công cụ web cho từng thành viên. Có hiệu lực ngay, kể cả với người đang làm.",sReset:"Khôi phục mặc định",sLang:"Ngôn ngữ của đội",
+ sLangNote:"Muốn đổi ngôn ngữ thì chạy đội mới.",sSkills:"Skill",sWeb:"Công cụ web",sErr:"Không lưu được thay đổi."},
+en:{grantOk:"🛂 Granted {0} write access to {1}",grantRevoked:"Revoked write access to {1} for {0}",grantsTitle:"Extra write access granted",revoke:"Revoke",noGrants:"No extra access granted",qNow:"Do it now",qWait:"⏳ queued",qBar:"{0} new request(s) waiting for the current work to finish",dept_dev:"Engineering",dept_product:"Product",dept_data:"Data",dept_support:"Docs & support",view3d:"🧊 3D view",view2d:"▦ 2D view",viewTip:"Switch 3D / 2D",hideChat:"Hide chat",showChat:"Show chat",chatTip:"Show/hide the chat panel",close:"Close",
+ hint3d:"Drag to rotate · scroll to zoom",resetCam:"⟲ Reset view",camTip:"Reset camera",loading3d:"Loading 3D scene…",
+ tabChat:"Chat",tabSess:"Claude session",count:"{0} msgs",ph:"Type a request for the team…",send:"Send",restart:"⏮ From the start",live:"● Live",liveText:"Live",replay:"Replay",
+ st_working:"Working",st_idle:"Free",st_done:"Report sent",st_offline:"Not started",k_task:"assignment",k_report:"report",k_chat:"chat",k_human:"request",
+ you:"You",user:"User",jobs:"Tasks",msgs:"Msgs",typing:"is typing…",empty:"No messages yet.",emptyHint:"Type a request below to give the team some work.",min:"{0} min",
+ noOut:"(no output)",sessIdle:"{0} hasn't done anything yet. Give the team a task in the Chat tab to see the run here.",sessNone:"No members yet.",
+ sessFoot:"Open this real session in a terminal (best when this person is idle):",copy:"Copy command",copied:"Copied ✓",copyFail:"Couldn't copy, select the command by hand",
+ hookBlocked:"blocked",hookErr:"error",mergeOk:"Merged {0}: done",mergeBad:"Merged {0}: conflict — {1}",
+ voice:"Voice",voiceOn:"🔊 Voice: on",voiceOff:"🔇 Voice: off",noVoice:"This browser has no voice for the selected language",settings:"⚙ Team settings",
+ wTitle:"Welcome to Crew Hub",wSub:"Choose the team's language and what members call you before you start.",wLang:"Team language",wName:"Your name",wNameHint:"e.g. Tom (optional)",
+ wReady:"Readiness check",wEnter:"Start working",wChecking:"Checking…",wWarn:"Something is missing; the team may not run.",
+ c_python:"Python 3.9 or newer",c_git:"git",c_claude:"Claude Code (claude command)",c_login:"Signed in to Claude Code",c_repo:"Project is a git repo with a commit",
+ h_python:"Install Python 3.9+",h_git:"Install git",h_claude:"Install Claude Code",h_login:"Run claude, then type /login",h_repo:"Run git init and make one commit",
+ sTitle:"Team settings",sSub:"Switch skills and web tools on or off for each member. Takes effect at once, even for members already working.",sReset:"Restore defaults",sLang:"Team language",
+ sLangNote:"Start a new team to change the language.",sSkills:"Skills",sWeb:"Web tools",sErr:"Couldn't save the change."},
+ja:{grantOk:"🛂 {0}に{1}への書き込みを許可しました",grantRevoked:"{0}の{1}への書き込み許可を取り消しました",grantsTitle:"追加で許可した書き込み権限",revoke:"取り消す",noGrants:"追加の権限はありません",qNow:"今すぐ実行",qWait:"⏳ 待機中",qBar:"{0}件の新しい依頼が現在の作業完了を待っています",dept_dev:"エンジニアリング",dept_product:"プロダクト",dept_data:"データ",dept_support:"ドキュメント・サポート",view3d:"🧊 3D表示",view2d:"▦ 2D表示",viewTip:"3D / 2D 切替",hideChat:"チャットを隠す",showChat:"チャットを表示",chatTip:"チャット欄の開閉",close:"閉じる",
+ hint3d:"ドラッグで回転 · スクロールで拡大",resetCam:"⟲ 視点をリセット",camTip:"カメラをリセット",loading3d:"3Dシーンを読み込み中…",
+ tabChat:"会話",tabSess:"Claudeセッション",count:"{0}件",ph:"チームへの依頼を入力…",send:"送信",restart:"⏮ 最初から",live:"● ライブ",liveText:"ライブ",replay:"再生",
+ st_working:"作業中",st_idle:"待機中",st_done:"報告済み",st_offline:"未起動",k_task:"依頼",k_report:"報告",k_chat:"会話",k_human:"指示",
+ you:"あなた",user:"ユーザー",jobs:"作業",msgs:"発言",typing:"入力中…",empty:"まだ会話がありません。",emptyHint:"下の欄に依頼を入力してチームに仕事を渡しましょう。",min:"{0}分",
+ noOut:"（出力なし）",sessIdle:"{0}はまだ何もしていません。会話タブで依頼すると、ここに実行の流れが出ます。",sessNone:"メンバーがいません。",
+ sessFoot:"この実際のセッションをターミナルで開く（本人が待機中のときがおすすめ）:",copy:"コマンドをコピー",copied:"コピーしました ✓",copyFail:"コピーできません。手で選択してください",
+ hookBlocked:"ブロック",hookErr:"エラー",mergeOk:"{0}をマージ: 完了",mergeBad:"{0}をマージ: 競合 — {1}",
+ voice:"音声",voiceOn:"🔊 音声: オン",voiceOff:"🔇 音声: オフ",noVoice:"このブラウザには選択した言語の音声がありません",settings:"⚙ チーム設定",
+ wTitle:"Crew Hub へようこそ",wSub:"始める前に、チームの言語とメンバーからの呼び方を選んでください。",wLang:"チームの言語",wName:"あなたの名前",wNameHint:"例: タケシ（空でも可）",
+ wReady:"準備チェック",wEnter:"作業を始める",wChecking:"確認中…",wWarn:"不足があるため、チームが動かない可能性があります。",
+ c_python:"Python 3.9 以上",c_git:"git",c_claude:"Claude Code（claude コマンド）",c_login:"Claude Code にログイン済み",c_repo:"コミットのある git リポジトリ",
+ h_python:"Python 3.9+ を入れる",h_git:"git を入れる",h_claude:"Claude Code を入れる",h_login:"claude を起動して /login",h_repo:"git init して1回コミット",
+ sTitle:"チーム設定",sSub:"メンバーごとにスキルとWebツールをオン/オフします。作業中のメンバーにもすぐ反映されます。",sReset:"初期設定に戻す",sLang:"チームの言語",
+ sLangNote:"言語を変えるには新しいチームを起動してください。",sSkills:"スキル",sWeb:"Webツール",sErr:"変更を保存できませんでした。"}};
+const LANGS=[["vi","Tiếng Việt"],["en","English"],["ja","日本語"]];
+let UI=LS.get("crewhub.ui");if(!I18N[UI])UI=/^ja/.test(navigator.language)?"ja":/^en/.test(navigator.language)?"en":"vi";
+const tr=(k,...v)=>String((I18N[UI]&&I18N[UI][k])??I18N.vi[k]??k).replace(/\{(\d)\}/g,(_,i)=>v[i]);
+function applyLang(){document.documentElement.lang=UI;
+  document.querySelectorAll("[data-i]").forEach(e=>e.textContent=tr(e.dataset.i));
+  document.querySelectorAll("[data-t]").forEach(e=>e.title=tr(e.dataset.t));
+  document.querySelectorAll("[data-p]").forEach(e=>e.placeholder=tr(e.dataset.p));
+  $("viewBtn").textContent=tr(mode==="3d"?"view2d":"view3d");$("togText").textContent=tr(chatOpen()?"hideChat":"showChat");updateVoiceBtn();}
+function setUI(l){if(!I18N[l]||l===UI)return;UI=l;LS.set("crewhub.ui",l);applyLang();render()}
+
+function setTab(sess){sessTab=sess;$("chat").classList.toggle("sess",sess);$("tabSess").classList.toggle("on",sess);$("tabChat").classList.toggle("on",!sess);render()}
+$("tabChat").onclick=()=>setTab(false);$("tabSess").onclick=()=>setTab(true);
+function renderSess(s){
+  if(!sessTab)return;
+  const roles=s.order;if(!roles.includes(sessRole))sessRole=roles.find(r=>s.members[r].status==="working")||roles[0]||"";
+  setHTML($("sbar"),roles.map(r=>`<button type="button" class="chip${r===sessRole?" on":""}" data-r="${esc(r)}">${esc(nameOf(s,r))}${s.members[r].status==="working"?" ●":""}</button>`).join(""));
+  const log=$("log"),stick=log.scrollTop+log.clientHeight>=log.scrollHeight-40,trace=(s.trace[sessRole]||[]).slice(-300);
+  const wk=sessRole&&s.members[sessRole]&&s.members[sessRole].status==="working";
+  const logHtml=trace.length?trace.map(t=>t.kind==="tool"?`<div class="l tool">▸ <b>${esc(t.name)}</b> ${esc(t.text)}</div>`:
+    t.kind==="result"?`<div class="l res${t.error?" err":""}">${esc(t.text)||tr("noOut")}</div>`:
+    t.kind==="thinking"?`<div class="l think">${esc(t.text)}</div>`:`<div class="l txt">${esc(t.text)}</div>`).join("")+(wk?'<span class="cur"></span>':""):
+    `<span class="think">${sessRole?esc(tr("sessIdle",nameOf(s,sessRole))):tr("sessNone")}</span>`;
+  if(setHTML(log,logHtml)&&stick)log.scrollTop=log.scrollHeight;
+  const ss=s.sessions[sessRole];
+  setHTML($("sfoot"),ss?`${tr("sessFoot")}<code id="cmd">cd ${esc(ss.cwd)} &amp;&amp; claude --resume ${esc(ss.session)}</code><button class="ghost" id="copyCmd" type="button">${tr("copy")}</button>`:"");
+  const cb=$("copyCmd");if(cb)cb.onclick=async()=>{try{await navigator.clipboard.writeText($("cmd").textContent);cb.textContent=tr("copied")}catch(e){cb.textContent=tr("copyFail")}setTimeout(()=>cb.textContent=tr("copy"),1800)};
+}
+$("sbar").onclick=e=>{const b=e.target.closest("[data-r]");if(b){sessRole=b.dataset.r;render()}};
+function setHTML(el,h){if(el._h===h)return false;el._h=h;el.innerHTML=h;return true}
+let chatItems=[],rafId=0;
+function scheduleRender(){if(!rafId)rafId=requestAnimationFrame(()=>{rafId=0;render()})}
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-function nameOf(s,r){const m=s.members[r];return r==="human"?"Bạn":(m&&m.name)||TITLES[r]||r}
-function who(s,r){const m=s.members[r];return m&&m.name?`${m.name} (${m.title||TITLES[r]||r})`:(TITLES[r]||r)}
-function fresh(){return{members:{},order:[],msgs:[],cost:0,start:null,team:""}}
+function nameOf(s,r){const m=s.members[r];return r==="human"?(state.config.manager||tr("you")):(m&&m.name)||r}
+function who(s,r){const m=s.members[r];return (m&&m.name)||r}
+function fresh(){return{members:{},order:[],msgs:[],cost:0,start:null,team:"",trace:{},sessions:{},queued:0,config:{configured:false,lang:"vi",manager:""}}}
 function apply(s,e){
   if(!s.start)s.start=e.ts;
-  if(e.type==="team"){s.team=e.name}
+  if(e.type==="team"){s.team=e.name;s.dept=e.dept}
   else if(e.type==="status"){const m=s.members[e.role]||(s.members[e.role]={role:e.role,tasks:0,msgs:0});if(!s.order.includes(e.role))s.order.push(e.role);Object.assign(m,{status:e.status,activity:e.activity,name:e.name,title:e.title})}
+  else if(e.type==="queue"){s.queued=e.count}
   else if(e.type==="message"){s.msgs.push(e);for(const r of[e.frm,e.to]){const m=s.members[r];if(m)m.msgs++}if(e.kind==="task"&&s.members[e.to])s.members[e.to].tasks++}
-  else if(e.type==="hook"){s.msgs.push({sys:`${e.role}: hook ${e.hook} ${e.outcome==="blocked"?"đã chặn":"lỗi"} — ${e.detail}`,bad:1})}
-  else if(e.type==="merge"){s.msgs.push({sys:`Gộp ${e.role}: ${e.ok?"xong":"xung đột — "+e.detail}`,bad:!e.ok})}
+  else if(e.type==="config"){s.config={configured:!!e.configured,lang:e.lang,manager:e.manager||""}}
+  else if(e.type==="trace"){(s.trace[e.role]||(s.trace[e.role]=[])).push(e)}
+  else if(e.type==="session"){s.sessions[e.role]={session:e.session,cwd:e.cwd}}
+  else if(e.type==="grant"){s.msgs.push({sys:e.action==="grant"?tr("grantOk",e.role,e.glob):tr("grantRevoked",e.role,e.glob),bad:0})}
+  else if(e.type==="hook"){s.msgs.push({sys:`${e.role}: hook ${e.hook} ${e.outcome==="blocked"?tr("hookBlocked"):tr("hookErr")} — ${e.detail}`,bad:1})}
+  else if(e.type==="merge"){s.msgs.push({sys:e.ok?tr("mergeOk",e.role):tr("mergeBad",e.role,e.detail),bad:!e.ok})}
 }
 function build(n){const s=fresh();for(const e of events.slice(0,n))apply(s,e);return s}
 function node(r,x,y,m){
   const st=m?m.status:"offline";
-  return`<div class="node ${st}" style="left:${x}px;top:${y}px"><div class="av">${ICON[r]||"🤖"}</div><div class="t">${esc((m&&m.name)||TITLES[r]||r)}</div><div class="r">${esc(r==="human"?"Người dùng":(m&&m.title)||r)}</div>`+
-    (r==="human"?"":`<span class="badge">${LABEL[st]||st}</span><div class="act" title="${esc(m&&m.activity||"")}">${esc(m&&m.activity||"")}</div><div class="stat"><span>Việc ${m?m.tasks:0}</span><span>Tin ${m?m.msgs:0}</span></div>`)+`</div>`}
+  return`<div class="node ${st}${speaking===r?" talking":""}" style="left:${x}px;top:${y}px"><div class="av">${ICON[r]||"🤖"}</div><div class="t">${esc(r==="human"?(state.config.manager||tr("you")):(m&&m.name)||r)}</div><div class="r">${esc(r==="human"?tr("user"):r)}</div>`+
+    (r==="human"?"":`<span class="badge">${tr("st_"+st)}</span><div class="act" title="${esc(m&&m.activity||"")}">${esc(m&&m.activity||"")}</div><div class="stat"><span>${tr("jobs")} ${m?m.tasks:0}</span><span>${tr("msgs")} ${m?m.msgs:0}</span></div>`)+`</div>`}
 function render(){
-  const n=live?events.length:+$("slider").value;const s=build(n);
+  const n=live?events.length:+$("slider").value;const s=state=build(n);
   if(mode==="3d")update3d(s);else{
   const roles=s.order.filter(r=>r!=="leader"),map=$("map"),stage=$("stage");
-  const W=Math.max(map.clientWidth-2,320),GAP=12,MIN=128,MAXW=164,ROW=190,TOP=300;
-  const perRow=Math.max(1,Math.min(roles.length||1,Math.floor((W-GAP)/(MIN+GAP)))),rows=Math.ceil(roles.length/perRow)||1;
+  const W=Math.max(map.clientWidth-2,320),GAP=12,MIN=128,MAXW=164,ROW=235,TOP=300;
+  const maxPer=Math.max(1,Math.min(roles.length||1,Math.floor((W-GAP)/(MIN+GAP)))),rows=Math.ceil(roles.length/maxPer)||1,perRow=Math.ceil(roles.length/rows)||1;
   const nw=Math.min(MAXW,Math.floor((W-GAP*(perRow+1))/perRow)),cx=W/2;
   stage.style.setProperty("--nw",nw+"px");stage.style.height=(TOP+rows*ROW+10)+"px";
   const lead=s.members.leader,hx=Math.max(nw/2+8,Math.min(cx-nw-20,nw/2+8+40));
@@ -166,26 +304,36 @@ function render(){
   roles.forEach((r,i)=>{const row=Math.floor(i/perRow),inRow=Math.min(perRow,roles.length-row*perRow),col=i%perRow;
     const x=cx+(col-(inRow-1)/2)*(nw+GAP),y=TOP+row*ROW,m=s.members[r];html+=node(r,x,y,m);
     svg+=`<path d="M${cx} 175 C ${cx} ${y-50}, ${x} ${y-50}, ${x} ${y}" class="${m&&m.status==="working"?"on":""}"/>`});
-  stage.querySelectorAll(".node").forEach(e=>e.remove());stage.insertAdjacentHTML("beforeend",html);$("lines").innerHTML=svg;}
+  if(stage._h!==html+svg){stage._h=html+svg;stage.querySelectorAll(".node").forEach(e=>e.remove());stage.insertAdjacentHTML("beforeend",html);$("lines").innerHTML=svg}}
 
-  if(s.team){$("team").hidden=false;$("team").textContent=s.team}
+  if(s.team){$("team").hidden=false;$("team").textContent=I18N[UI]["dept_"+s.dept]||s.team}
   const box=$("msgs"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-60;
-  box.innerHTML=s.msgs.length?s.msgs.map(m=>{
+  const qs=s.msgs.filter(x=>x.queued),waiting=new Set(s.queued?qs.slice(-s.queued):[]);
+  $("queueBar").hidden=!s.queued;$("queueText").textContent=tr("qBar",s.queued);
+  const items=s.msgs.length?s.msgs.map(m=>{
     if(m.sys)return`<div class="sys ${m.bad?"bad":""}">${esc(m.sys)}</div>`;
     const me=m.frm==="human",time=new Date(m.ts*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
-    const kind=m.kind==="chat"||m.kind==="human"?"":`<span class="chip ${m.kind}">${KIND[m.kind]||m.kind}</span>`;
-    return`<div class="msg ${me?"me":""} ${m.kind}"><div class="ava">${ICON[m.frm]||"🤖"}</div><div class="col"><div class="h"><b>${esc(nameOf(s,m.frm))}</b>→ ${esc(nameOf(s,m.to))} ${kind}<span>${time}</span></div><div class="bub">${esc(m.text)}</div></div></div>`}).join("")
-    :`<div class="empty"><div class="big">💬</div>Chưa có trao đổi nào.<br>Nhập yêu cầu bên dưới để giao việc cho đội.</div>`;
+    const kind=m.kind==="chat"||m.kind==="human"?"":`<span class="chip ${m.kind}">${tr("k_"+m.kind)}</span>`;
+    return`<div class="msg ${me?"me":""} ${m.kind}"><div class="ava">${ICON[m.frm]||"🤖"}</div><div class="col"><div class="h"><b>${esc(nameOf(s,m.frm))}</b>→ ${esc(nameOf(s,m.to))} ${kind}<span>${time}</span>${waiting.has(m)?`<span class="wait">${tr("qWait")}</span>`:""}</div><div class="bub">${esc(m.text)}</div></div></div>`})
+    :`<div class="empty"><div class="big">💬</div>${tr("empty")}<br>${tr("emptyHint")}</div>`;
+  const list=$("list");
+  if(!s.msgs.length){setHTML(list,items);chatItems=[]}
+  else if(chatItems.length&&chatItems.length<=items.length&&chatItems.every((h,i)=>h===items[i])){
+    if(items.length>chatItems.length)list.insertAdjacentHTML("beforeend",items.slice(chatItems.length).map(h=>h.replace('class="msg ','class="msg fresh ')).join(""));
+    chatItems=items;list._h=null}
+  else{list.innerHTML=items.join("");list._h=null;chatItems=items}
+  renderSess(s);
+  syncWelcome(live?s.config:build(events.length).config);
   const typers=s.order.filter(r=>s.members[r].status==="working");
-  box.insertAdjacentHTML("beforeend",typers.map(r=>`<div class="msg typing"><div class="ava">${ICON[r]||"🤖"}</div><div class="col"><div class="h"><b>${esc(nameOf(s,r))}</b> đang soạn…</div><div class="bub"><i></i><i></i><i></i></div></div></div>`).join(""));
+  setHTML($("typers"),typers.map(r=>`<div class="msg typing"><div class="ava">${ICON[r]||"🤖"}</div><div class="col"><div class="h"><b>${esc(nameOf(s,r))}</b> ${tr("typing")}</div><div class="bub"><i></i><i></i><i></i></div></div></div>`).join(""));
   if(atEnd)box.scrollTop=box.scrollHeight;
-  const total=s.msgs.filter(m=>!m.sys).length;$("count").textContent=`${total} tin`;
+  const total=s.msgs.filter(m=>!m.sys).length;$("count").textContent=tr("count",total);
   if(chatOpen())seen=total;const un=Math.max(0,total-seen);$("unread").hidden=!un;$("unread").textContent=un>99?"99+":un;
 
   const sl=$("slider");sl.max=events.length;if(live)sl.value=events.length;
-  $("pos").textContent=live?"Trực tiếp":`${n}/${events.length}`;
-  $("mode").className="pill "+(live?"live":"replay");$("modeText").textContent=live?"Trực tiếp":"Xem lại";
-  if(s.start){const t=(live?Date.now()/1000:(events[n-1]||{ts:s.start}).ts)-s.start;$("clock").textContent="⏱ "+Math.floor(t/60)+" phút"}
+  $("pos").textContent=live?tr("liveText"):`${n}/${events.length}`;
+  $("mode").className="pill "+(live?"live":"replay");$("modeText").textContent=live?tr("liveText"):tr("replay");
+  if(s.start){const t=(live?Date.now()/1000:(events[n-1]||{ts:s.start}).ts)-s.start;$("clock").textContent="⏱ "+tr("min",Math.floor(t/60))}
 }
 
 /* ---------- 3D (three.js qua CDN; lỗi thì ở lại 2D) ---------- */
@@ -255,7 +403,7 @@ function update3d(s){
     a.target.set(...pos[r]);if(!a.placed||reduced.matches){a.group.position.copy(a.target);a.placed=true}
     const key=[r,nameOf(s,r),st,m&&m.activity].join("|");
     if(key!==a.key){a.key=key;a.el.className=`lbl ${st}`;
-      a.el.innerHTML=`<div class="c2"><span class="t">${ICON[r]||"🤖"} ${esc(nameOf(s,r))}</span>${r==="human"?"":`<span class="badge">${LABEL[st]||st}</span><span class="act">${esc(m&&m.activity||"")}</span>`}</div>`}
+      a.el.innerHTML=`<div class="c2"><span class="t">${ICON[r]||"🤖"} ${esc(nameOf(s,r))}</span>${r==="human"?"":`<span class="badge">${tr("st_"+st)}</span><span class="act">${esc(m&&m.activity||"")}</span>`}</div>`}
     if(r!=="leader")link(r);
   }
   for(const [r,a] of [...actors]){if(all.includes(r))continue;scene.remove(a.group);a.el.remove();actors.delete(r);const l=links.get(r);if(l){scene.remove(l);l.geometry.dispose();links.delete(r)}}
@@ -308,7 +456,7 @@ function loop(){
 }
 function useMode(m){
   mode=m;const is3=m==="3d";$("map").classList.toggle("m3d",is3);
-  $("viewBtn").textContent=is3?"▦ Xem 2D":"🧊 Xem 3D";
+  $("viewBtn").textContent=tr(is3?"view2d":"view3d");
   if(is3){resize3d();if(clock3)clock3.getDelta()}
   dirty=true;render();
 }
@@ -321,15 +469,84 @@ $("viewBtn").onclick=async()=>{
   if(mode==="3d"){LS.set("crewhub.view","2d");useMode("2d");return}
   LS.set("crewhub.view","3d");await try3d();
 };
+$("releaseNow").onclick=()=>fetch("/api/release",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:"{}"});
 $("f").onsubmit=async ev=>{ev.preventDefault();const t=$("in").value.trim();if(!t)return;$("in").value="";
   await fetch("/api/say",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({text:t})})};
 $("slider").oninput=()=>{live=false;render()};$("live").onclick=()=>{live=true;render()};$("restart").onclick=()=>{live=false;$("slider").value=0;render()};
 $("toggleChat").onclick=()=>setChat(!chatOpen());$("closeChat").onclick=()=>setChat(false);
-if(localStorage.getItem(CHAT_KEY)==="0"){document.body.classList.add("chat-closed");$("togText").textContent="Hiện trao đổi"}
+if(localStorage.getItem(CHAT_KEY)==="0"){document.body.classList.add("chat-closed");}
 addEventListener("resize",()=>render());
-(async()=>{events=await (await fetch("/api/history")).json();render();
-  const es=new EventSource("/api/events?since="+events.length);es.onmessage=m=>{events.push(JSON.parse(m.data));if(live)render();else $("slider").max=events.length};
+
+/* ---------- giọng nói (trình duyệt đọc to câu mở đầu của mỗi tin, mỗi người một giọng) ---------- */
+const SPOKEN={vi:"vi-VN",en:"en-US",ja:"ja-JP"};
+// vai trò -> [nam/nữ, cao độ, tốc độ]; khớp giới tính trong personas.py
+const VOX={leader:["m",.92,1.02],backend:["m",.85,1],frontend:["f",1.18,1.1],mobile:["m",1,1.06],qa:["f",1.05,.97],devops:["m",.78,.94],security:["f",.9,1],
+  dba:["m",.72,.92],lead:["m",.9,.95],ba:["f",1.12,1],ux:["m",1.08,1.02],pm:["f",1.25,1.12],coordinator:["f",1.02,1.04],da:["m",.96,1],doc:["f",1.08,.98],cs:["m",1.12,1.05]};
+const HINT={f:/samantha|karen|moira|tessa|victoria|allison|ava|susan|kyoko|o-ren|linh|female|fiona|zira|nanami|hoaimy/i,m:/daniel|alex|tom|fred|aaron|reed|otoya|hattori|male|david|mark|ichiro|namminh/i};
+const canSpeak="speechSynthesis"in window;
+let voiceOn=LS.get("crewhub.voice")==="1",voices=[],speakQ=[],speaking=null,turn=0,historyDone=false;
+function loadVoices(){voices=canSpeak?speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(UI)):[];updateVoiceBtn()}
+if(canSpeak)speechSynthesis.onvoiceschanged=loadVoices;
+function updateVoiceBtn(){const b=$("voiceBtn");if(!b)return;loadVoicesQuiet();b.textContent=tr(voiceOn?"voiceOn":"voiceOff");b.setAttribute("aria-pressed",voiceOn);
+  b.disabled=!canSpeak||(!voices.length&&canSpeak&&speechSynthesis.getVoices().length>0);b.title=b.disabled?tr("noVoice"):""}
+function loadVoicesQuiet(){if(canSpeak)voices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(UI))}
+function pickVoice(role){const g=(VOX[role]||["f"])[0],ok=voices.filter(v=>HINT[g].test(v.name)),pool=ok.length?ok:voices;
+  if(!pool.length)return null;let h=0;for(const c of role)h=(h*31+c.charCodeAt(0))>>>0;return{voice:pool[h%pool.length],matched:!!ok.length}}
+function opening(text){
+  let s=String(text).replace(/```[\s\S]*?```/g," ").replace(/`[^`]*`/g," ").replace(/https?:\/\/\S+/g," ").replace(/[\w./-]+\.(py|js|ts|tsx|md|json|html|css|sh|yml|yaml)\b/gi," ")
+    .replace(/[*_#>|~]/g," ").replace(/\s+/g," ").trim();
+  const m=s.match(/^.{8,}?(?:[.!?。！？](?=\s|$)|$)/);s=(m?m[0]:s).trim();
+  return s.length>110?s.slice(0,110).replace(/\s\S*$/,""):s}
+function enqueueSpeech(e){if(!voiceOn||!canSpeak||!historyDone||!live||e.frm==="human"||e.kind==="human")return;const t=opening(e.text);if(t.length<2)return;speakQ.push({role:e.frm,text:t});if(!speaking)nextSpeech()}
+function nextSpeech(){const my=++turn,x=speakQ.shift();speaking=x&&x.role;render();if(!x||!voiceOn)return;
+  const u=new SpeechSynthesisUtterance(x.text),p=pickVoice(x.role),v=VOX[x.role]||["f",1,1];u.lang=SPOKEN[UI];
+  if(p)u.voice=p.voice;u.pitch=Math.max(.5,Math.min(2,(p&&p.matched)?v[1]:v[1]*(v[0]==="m"?.8:1)));u.rate=v[2];
+  let done=false;const end=()=>{if(done||my!==turn)return;done=true;setTimeout(()=>{if(my===turn)nextSpeech()},220)};
+  u.onend=u.onerror=end;setTimeout(end,15000);speechSynthesis.speak(u)}
+function hush(){turn++;speakQ=[];speaking=null;if(canSpeak)speechSynthesis.cancel()}
+$("voiceBtn").onclick=()=>{voiceOn=!voiceOn;LS.set("crewhub.voice",voiceOn?"1":"0");if(!voiceOn){hush();render()}updateVoiceBtn()};
+
+/* ---------- màn hình chào: ngôn ngữ, cách gọi, kiểm tra sẵn sàng ---------- */
+let wLang=UI,readyDone=false,welcomeOpen=false;
+function renderWelcome(){
+  $("langs").innerHTML=LANGS.map(([c,n])=>`<button type="button" class="chip${c===wLang?" on":""}" data-l="${c}">${esc(n)}</button>`).join("")}
+$("langs").onclick=e=>{const b=e.target.closest("[data-l]");if(b){wLang=b.dataset.l;setUI(wLang);renderWelcome()}};
+async function loadReady(){
+  $("ready").innerHTML=`<li class="mut">${tr("wChecking")}</li>`;
+  try{const r=await (await fetch("/api/check")).json();readyDone=true;
+    $("ready").innerHTML=r.map(i=>`<li class="${i.ok?"ok":"bad"}"><i>${i.ok?"✓":"✕"}</i>${esc(tr("c_"+i.id))}${i.ok?"":` <span class="mut">— ${esc(tr("h_"+i.id))}</span>`}</li>`).join("");
+    $("wWarn").hidden=r.every(i=>i.ok)}catch(e){$("ready").innerHTML=""}}
+$("enter").onclick=async()=>{$("enter").disabled=true;
+  try{const r=await fetch("/api/setup",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({lang:wLang,manager:$("mgr").value.trim()})});
+    if(!r.ok)throw new Error((await r.json()).error||r.status);
+  }catch(e){alert(e.message)}finally{$("enter").disabled=false}};
+function syncWelcome(cfg){
+  const open=!cfg.configured&&historyDone;$("welcome").hidden=!open;
+  if(open&&!welcomeOpen){welcomeOpen=true;loadReady();setTimeout(()=>$("mgr").focus(),50)}
+  if(open)renderWelcome();else if(cfg.configured)setUI(cfg.lang)}
+
+/* ---------- cài đặt đội ---------- */
+async function openSettings(){
+  try{const d=await (await fetch("/api/settings")).json();drawSettings(d);$("setup").showModal()}catch(e){alert(tr("sErr"))}}
+function drawSettings(d){
+  const lang=LANGS.find(l=>l[0]===d.config.lang);
+  $("setBody").innerHTML=`<div class="setlang"><b>${tr("sLang")}:</b> ${esc(lang?lang[1]:d.config.lang)} <span class="mut">— ${tr("sLangNote")}</span></div>`+
+   `<div class="setlang"><b>${tr("grantsTitle")}:</b> ${d.grants.length?d.grants.map(g=>`<span class="gchip">${esc(g.name)} → <code>${esc(g.glob)}</code><button type="button" class="x" data-rv="${esc(g.role)}" data-g="${esc(g.glob)}" title="${tr("revoke")}">×</button></span>`).join(" "):`<span class="mut">${tr("noGrants")}</span>`}</div>`+
+   d.members.map(m=>{const group=(kind,label)=>{const it=m.items.filter(i=>i.kind===kind);return it.length?`<div class="grp">${label}</div>`+it.map(i=>
+      `<label class="row" title="${esc(i.about)}"><input type="checkbox" data-r="${esc(m.role)}" data-id="${esc(i.id)}"${i.on?" checked":""}><i></i><span>${esc(i.name)}</span></label>`).join(""):""};
+    return`<section class="mem"><h4>${ICON[m.role]||"🤖"} ${esc(m.name)} <span class="mut">${esc(m.role)}</span></h4>${group("skill",tr("sSkills"))}${group("web",tr("sWeb"))}</section>`}).join("")}
+$("setBody").onclick=async e=>{const b=e.target.closest("[data-rv]");if(!b)return;
+  try{await fetch("/api/settings",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({revoke:{role:b.dataset.rv,glob:b.dataset.g}})});drawSettings(await (await fetch("/api/settings")).json())}catch(_){alert(tr("sErr"))}};
+$("setBody").onchange=async e=>{const c=e.target;if(!c.dataset.id)return;
+  try{const r=await fetch("/api/settings",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({role:c.dataset.r,id:c.dataset.id,on:c.checked})});
+    if(!r.ok)throw 0}catch(_){c.checked=!c.checked;alert(tr("sErr"))}};
+$("resetSet").onclick=async()=>{try{await fetch("/api/settings",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({reset:true})});drawSettings(await (await fetch("/api/settings")).json())}catch(e){alert(tr("sErr"))}};
+$("closeSet").onclick=()=>$("setup").close();$("openSet").onclick=openSettings;
+
+(async()=>{events=await (await fetch("/api/history")).json();historyDone=true;render();
+  const es=new EventSource("/api/events?since="+events.length);es.onmessage=m=>{const e=JSON.parse(m.data);events.push(e);if(e.type==="message")enqueueSpeech(e);if(live)scheduleRender();else $("slider").max=events.length};
   if(LS.get("crewhub.view")!=="2d"&&!new URLSearchParams(location.search).has("2d"))try3d();
 })();
+state=fresh();applyLang();
 setInterval(()=>live&&render(),30000);
 </script></body></html>

@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import threading
 import uuid
 from pathlib import Path
 
-from . import prompts, worktree
+from . import prompts, settings, worktree
 from .hub import LEADER, Hub
 
 ROLES_DIR = Path(__file__).resolve().parent / "roles"
@@ -35,6 +36,7 @@ class Member:
         self.cwd, self.branch = worktree.ensure_worktree(project, run, role)
         self.base = worktree.git(project, "rev-parse", "HEAD").stdout.strip()
         hub.members[role]["branch"] = self.branch
+        hub.emit("session", role=role, session=self.session, cwd=str(self.cwd))
         self.pending: list[str] = []
         self.busy = False
         self.reported = False
@@ -47,6 +49,10 @@ class Member:
         base = json.loads((plugin_dirs(self.role)[0] / "settings.json").read_text())
         perm = base.setdefault("permissions", {})
         perm.setdefault("allow", []).append("mcp__crew__*")
+        guard = f"PYTHONPATH={shlex.quote(str(Path(__file__).resolve().parent.parent))} {shlex.quote(sys.executable)} -m crewhub.guard " \
+                f"{shlex.quote(str(settings.path_for(self.project)))}"
+        base.setdefault("hooks", {}).setdefault("PreToolUse", []).append(
+            {"matcher": "Skill|WebSearch|WebFetch", "hooks": [{"type": "command", "command": guard}]})
         out = self.state / "members" / f"{self.role}.settings.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(base, ensure_ascii=False, indent=2))
@@ -62,7 +68,8 @@ class Member:
         return out
 
     def _command(self) -> list[str]:
-        prompt = prompts.build(self.role, self.hub.members[self.role]["title"], self.branch, self.hub.team_roster(), list(self.hub.members))
+        prompt = prompts.build(self.role, self.hub.members[self.role]["title"], self.branch, self.hub.team_roster(), list(self.hub.members),
+                               self.hub.config["lang"], self.hub.config["manager"])
         cmd = [self.claude_bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--include-hook-events", "--setting-sources", "project", "--settings", str(self._settings()),
                "--mcp-config", str(self._mcp_config()), "--strict-mcp-config", "--permission-mode", self.mode,
@@ -77,7 +84,8 @@ class Member:
     def _start(self) -> None:
         state = self.state / "members" / f"{self.role}-state"
         env = {**os.environ, "CREW_ROLE": self.role, "CREW_WORKTREE": str(self.cwd), "CLAUDE_PROJECT_DIR": str(self.cwd),
-               "GUARDRAILS_STATE_DIR": str(state), "GUARDRAILS_AUTO": "1"}
+               "GUARDRAILS_STATE_DIR": str(state), "GUARDRAILS_AUTO": "1", "CREW_HUB": "1",
+               "CREW_GRANTS_FILE": str(self.state / "grants.json")}
         logs = self.state / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         self.proc = subprocess.Popen(self._command(), cwd=self.cwd, env=env, stdin=subprocess.PIPE,
@@ -127,12 +135,24 @@ class Member:
         if t == "assistant":
             for b in ev.get("message", {}).get("content", []):
                 if b.get("type") == "tool_use":
+                    self.hub.emit("trace", role=self.role, kind="tool", name=b["name"].replace("mcp__crew__", ""),
+                                  text=json.dumps(b.get("input", {}), ensure_ascii=False)[:600])
                     self.hub.set_status(self.role, "working", short(b["name"].replace("mcp__crew__", ""), b.get("input", {})))
                 elif b.get("type") == "text" and b.get("text", "").strip():
-                    self.hub.emit("note", role=self.role, text=b["text"][:2000])
+                    self.hub.emit("trace", role=self.role, kind="text", text=b["text"][:2000])
+                elif b.get("type") == "thinking" and b.get("thinking", "").strip():
+                    self.hub.emit("trace", role=self.role, kind="thinking", text=b["thinking"][:800])
+        elif t == "user" and isinstance(ev.get("message", {}).get("content"), list):
+            for b in ev["message"]["content"]:
+                if b.get("type") == "tool_result":
+                    c = b.get("content")
+                    if isinstance(c, list):
+                        c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+                    self.hub.emit("trace", role=self.role, kind="result", error=bool(b.get("is_error")), text=str(c or "")[:500])
         elif t == "system" and ev.get("subtype") == "hook_response" and ev.get("outcome") in ("error", "blocked"):
             self.hub.emit("hook", role=self.role, hook=ev.get("hook_name", ""), outcome=ev["outcome"],
                           detail=(ev.get("stderr") or ev.get("output") or "")[:400])
+            self.hub.blocked(self.role, ev.get("hook_name", ""), (ev.get("stderr") or ev.get("output") or "")[:400])
         elif t == "result":
             cost = float(ev.get("total_cost_usd") or 0)
             self.hub.add_cost(self.role, max(0.0, cost - self.cost_seen))

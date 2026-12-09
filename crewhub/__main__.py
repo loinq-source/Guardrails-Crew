@@ -9,6 +9,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from . import check
+from .personas import LANGS
 from .server import serve
 from .team import DEPTS, Team
 
@@ -36,12 +38,18 @@ def alive(project: Path) -> str | None:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["check"]:  # crewhub check [--project DIR]
+        ap = argparse.ArgumentParser(prog="crewhub check")
+        ap.add_argument("--project", default=".")
+        return check.main(Path(ap.parse_args(sys.argv[2:]).project).resolve())
     ap = argparse.ArgumentParser(prog="crewhub", description="Ứng dụng web điều phối một đội Claude Code theo phòng ban.")
     ap.add_argument("team", choices=list(DEPTS), help="phòng ban: " + ", ".join(DEPTS))
     ap.add_argument("--project", default=".", help="thư mục git repo của dự án (mặc định: thư mục hiện tại)")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--model", help="model cho mọi thành viên (mặc định: của claude)")
     ap.add_argument("--mode", default="acceptEdits", help="permission-mode của claude cho thành viên (mặc định acceptEdits)")
+    ap.add_argument("--lang", choices=list(LANGS), help="ngôn ngữ của đội; bỏ qua màn hình chọn ngôn ngữ")
+    ap.add_argument("--manager", default="", help="tên để các thành viên gọi bạn")
     ap.add_argument("--no-open", action="store_true", help="không tự mở trình duyệt")
     a = ap.parse_args()
     project = Path(a.project).resolve()
@@ -57,6 +65,8 @@ def main() -> int:
     except (RuntimeError, ValueError) as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         return 2
+    if a.lang:
+        team.configure(a.lang, a.manager)
     srv = serve(team, a.port)
     url = f"http://localhost:{a.port}"
     info = project / ".crewhub" / "server.json"

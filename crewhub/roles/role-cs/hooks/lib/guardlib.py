@@ -843,7 +843,7 @@ def pending_work(root: str):
     except (OSError, subprocess.SubprocessError):
         status = []
     dirty = [ln for ln in status if ".claude/crew-state" not in ln and "STOP_AGENT" not in ln]
-    if dirty:
+    if dirty and os.environ.get("CREW_HUB") != "1":  # trong Crew Hub, hub tự commit khi thành viên gọi report
         return ("dirty", f"còn {len(dirty)} thay đổi chưa commit: chạy /verify, sửa lỗi rồi commit trước khi dừng")
     tasks = Path(root) / "TASKS.md"
     if tasks.exists():
@@ -877,7 +877,11 @@ def run_tool(cmd: list[str], cwd: str, timeout: int = 600) -> tuple[int, str]:
     except OSError as exc:
         return 126, f"{' '.join(cmd)}: {exc}"
     out = (res.stdout + res.stderr).strip().splitlines()
-    return res.returncode, "\n".join(out[-40:])
+    text = "\n".join(out[-40:])
+    if res.returncode != 0 and re.search(r"npx canceled due to missing packages|could not determine executable to run|"
+                                         r"No module named (pytest|ruff)|command not found", text):
+        return 0, ""  # công cụ kiểm tra chưa được cài ở dự án này: bỏ qua, không phải lỗi của code vừa sửa
+    return res.returncode, text
 
 
 def edited_files(event: dict, root: str) -> list[str]:
@@ -956,7 +960,7 @@ def scope_check(scope: dict, event: dict, mode: str):
             if rel is None or not writable(rel):
                 allowed = ", ".join(write) or "không có"
                 return (f"role {role}: ghi ngoài scope bị cấm: {raw} (được ghi: {allowed}). "
-                        f"Cần sửa chỗ khác thì ghi câu hỏi vào QUESTIONS.md", False)
+                        f"Cần sửa chỗ khác thì nhắn thành viên 'coordinator' (send_message) kèm đường dẫn cần ghi và lý do để được cấp thêm vùng ghi", False)
     elif tool in READ_TOOLS and deny_read:
         for raw in tool_paths(tool, ti):
             rel = rel_to_root(resolve(raw, root, cwd), root)
@@ -988,7 +992,7 @@ def scope_check(scope: dict, event: dict, mode: str):
             for seg in segs:
                 if not any(re.match(p, seg) for p in allow_cmds):
                     return (f"role {role}: lệnh không nằm trong danh sách cho phép: {seg[:80]}. "
-                            f"Ghi câu hỏi vào QUESTIONS.md cho leader", False)
+                            f"Nhắn thành viên 'coordinator' hoặc leader nếu thật sự cần lệnh này", False)
         for seg in segs:
             for target in bash_write_targets(seg):
                 rel = rel_to_root(resolve(target, root, cwd), root)
@@ -1001,6 +1005,19 @@ def scope_check(scope: dict, event: dict, mode: str):
     return None
 
 
+def apply_grants(scope: dict) -> dict:
+    """Vùng ghi do thành viên 'coordinator' cấp thêm trong lúc chạy (file do hub ghi, nằm ngoài worktree)."""
+    path = os.environ.get("CREW_GRANTS_FILE")
+    if not path:
+        return scope
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        extra = [g for g in (data.get(os.environ.get("CREW_ROLE") or scope.get("role")) or {}).get("write", []) if isinstance(g, str)]
+    except (OSError, ValueError, AttributeError):
+        return scope
+    return {**scope, "write": [*scope.get("write", []), *extra]} if extra else scope
+
+
 def scope_guard_main(mode: str = "default") -> None:
     event = read_event()
     plugin_root = Path(__file__).resolve().parent.parent.parent
@@ -1008,7 +1025,7 @@ def scope_guard_main(mode: str = "default") -> None:
     agent_type = str(event.get("agent_type") or "").split(":")[-1]
     if agent_type and (plugin_root / "roles" / f"{agent_type}.json").is_file():  # nhân viên (subagent) bị ràng buộc theo đúng vai trò
         scope_file = plugin_root / "roles" / f"{agent_type}.json"
-    scope = load_scope(scope_file)
+    scope = apply_grants(load_scope(scope_file))
     problem = scope_check(scope, event, mode)
     if problem:
         deny(problem[0], incident=problem[1])

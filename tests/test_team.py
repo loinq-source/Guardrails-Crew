@@ -1,4 +1,4 @@
-import subprocess, tempfile, unittest
+import json, subprocess, tempfile, unittest
 from pathlib import Path
 
 from crewhub.hub import Hub
@@ -34,6 +34,141 @@ class TeamFlow(unittest.TestCase):
         self.assertIn("đã gộp", t.tool("leader", "merge_member", {"role": "backend"}))
         self.assertTrue((t.members["leader"].cwd / "a.txt").exists())
         self.assertIn("chỉ leader", t.tool("backend", "merge_member", {"role": "qa"}))
+        t.stop()
+
+    def test_member_stream_becomes_trace_events(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        m = t.members["backend"]
+        m._handle({"type": "assistant", "message": {"content": [
+            {"type": "thinking", "thinking": "xem file"},
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "a.py"}},
+            {"type": "text", "text": "xong rồi"}]}})
+        m._handle({"type": "user", "message": {"content": [
+            {"type": "tool_result", "content": [{"type": "text", "text": "kết quả"}], "is_error": True}]}})
+        tr = [e for e in t.hub.events if e["type"] == "trace" and e["role"] == "backend"]
+        self.assertEqual([e["kind"] for e in tr], ["thinking", "tool", "text", "result"])
+        self.assertEqual(tr[3]["text"], "kết quả")
+        self.assertTrue(tr[3]["error"])
+        sess = [e for e in t.hub.events if e["type"] == "session" and e["role"] == "backend"]
+        self.assertEqual(sess[0]["session"], m.session)
+        t.stop()
+
+    def test_language_changes_names_and_prompt_until_work_starts(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        self.assertFalse(t.hub.config["configured"])
+        t.configure("en", "Tom")
+        self.assertEqual(t.hub.members["leader"]["name"], "Team lead")
+        self.assertEqual(t.hub.members["backend"]["name"], t.hub.members["backend"]["title"])
+        cmd = t.members["backend"]._command()
+        prompt = cmd[cmd.index("--append-system-prompt") + 1]
+        self.assertIn("English", prompt)
+        self.assertIn('"Tom"', prompt)
+        with self.assertRaises(ValueError):
+            t.configure("xx", "")
+        t.members["leader"].proc = object()  # đã chạy
+        with self.assertRaises(ValueError):
+            t.configure("ja", "")
+        t.members["leader"].proc = None
+        t.stop()
+
+    def test_team_settings_switch_off_skill_and_guard_blocks_it(self):
+        from crewhub import settings
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        skill = next(i for i in settings.skills_of("backend"))["name"]
+        self.assertIsNone(settings.blocked(t.settings_path, "backend", "Skill", {"skill": "cc-backend:" + skill}))
+        t.change_settings({"role": "backend", "id": "skill:" + skill, "on": False})
+        self.assertIn(skill, settings.blocked(t.settings_path, "backend", "Skill", {"skill": "cc-backend:" + skill}))
+        self.assertIsNone(settings.blocked(t.settings_path, "qa", "Skill", {"skill": skill}))
+        t.change_settings({"role": "backend", "id": "web:WebFetch", "on": False})
+        self.assertIsNotNone(settings.blocked(t.settings_path, "backend", "WebFetch", {}))
+        with self.assertRaises(ValueError):
+            t.change_settings({"role": "backend", "id": "skill:khong-co", "on": False})
+        cfg = json.loads(t.members["backend"]._settings().read_text())
+        self.assertIn("crewhub.guard", cfg["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
+        t.change_settings({"reset": True})
+        self.assertIsNone(settings.blocked(t.settings_path, "backend", "WebFetch", {}))
+        t.stop()
+
+    def test_coordinator_grants_minimal_write_scope_and_rejects_protected(self):
+        import importlib.util, os
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        self.assertIn("chỉ coordinator", t.tool("backend", "grant_access", {"role": "frontend", "path": "x/**", "reason": "r"}))
+        for bad in ("**", "/etc/passwd", "../x/**", ".git/hooks/**", ".env", "a/secrets/**", "~/x"):
+            self.assertIn("bị từ chối", t.tool("coordinator", "grant_access", {"role": "frontend", "path": bad, "reason": "r"}), bad)
+        self.assertIn("lý do", t.tool("coordinator", "grant_access", {"role": "frontend", "path": "crewhub/web/**", "reason": ""}))
+        wt = t.members["frontend"].cwd
+        out = t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/crewhub/web/**", "reason": "sửa giao diện"})
+        self.assertIn("crewhub/web/**", out)
+        self.assertEqual(t.grant_list()[0]["glob"], "crewhub/web/**")
+        spec = importlib.util.spec_from_file_location("guardlib", Path(__file__).resolve().parent.parent / "crewhub/roles/common/hooks/lib/guardlib.py")
+        g = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(g)
+        os.environ.update(CREW_GRANTS_FILE=str(t.grants_path), CREW_ROLE="frontend")
+        try:
+            self.assertIn("crewhub/web/**", g.apply_grants({"role": "frontend", "write": ["frontend/**"]})["write"])
+            os.environ["CREW_ROLE"] = "qa"
+            self.assertEqual(g.apply_grants({"role": "qa", "write": ["tests/**"]})["write"], ["tests/**"])
+        finally:
+            os.environ.pop("CREW_GRANTS_FILE"), os.environ.pop("CREW_ROLE")
+        self.assertIn("đã gỡ", t.tool("coordinator", "revoke_access", {"role": "frontend", "path": "crewhub/web/**"}))
+        self.assertEqual(t.grant_list(), [])
+        t.stop()
+
+    def test_scope_block_is_forwarded_to_coordinator_once(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        got = []
+        t.members["coordinator"].deliver = lambda frm, kind, text: got.append((frm, text))
+        t.hub.blocked("frontend", "PreToolUse:Write", "role frontend: ghi ngoài scope bị cấm: a.html")
+        t.hub.blocked("frontend", "PreToolUse:Write", "role frontend: ghi ngoài scope bị cấm: a.html")
+        t.hub.blocked("frontend", "PreToolUse:Bash", "đường dẫn nằm ngoài project: ../x")
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0][0], "frontend")
+        t.stop()
+
+    def test_shared_hooks_fit_the_hub_workflow(self):
+        import importlib.util, os
+        spec = importlib.util.spec_from_file_location("guardlib2", Path(__file__).resolve().parent.parent / "crewhub/roles/common/hooks/lib/guardlib.py")
+        g = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(g)
+        d = repo()
+        (d / "x.txt").write_text("hi")
+        self.assertEqual(g.pending_work(str(d))[0], "dirty")  # ngoài Crew Hub vẫn bắt commit trước khi dừng
+        os.environ["CREW_HUB"] = "1"
+        try:
+            self.assertIsNone(g.pending_work(str(d)))  # trong Crew Hub, hub tự commit khi báo cáo
+        finally:
+            os.environ.pop("CREW_HUB")
+        code, _ = g.run_tool(["sh", "-c", "echo 'npm error npx canceled due to missing packages' >&2; exit 1"], str(d))
+        self.assertEqual(code, 0)  # công cụ lint chưa cài không phải lỗi của code
+        code, _ = g.run_tool(["sh", "-c", "echo real failure; exit 1"], str(d))
+        self.assertEqual(code, 1)
+
+    def test_new_request_waits_for_current_work_then_goes_to_leader(self):
+        import time
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        got = []
+        t.members["leader"].deliver = t.hub.sink["leader"] = lambda frm, kind, text: got.append((frm, kind, text))
+        t.say("việc đầu")  # đội rảnh: đi thẳng
+        self.assertEqual(got[-1][:2], ("human", "human"))
+        t.members["backend"].busy = True  # đang làm việc cũ
+        t.say("việc mới")
+        self.assertEqual(t.queue, ["việc mới"])
+        self.assertEqual(got[-1][0], "hệ thống")
+        self.assertIn("KHÔNG bắt đầu", got[-1][2])
+        self.assertTrue(any(e["type"] == "queue" and e["count"] == 1 for e in t.hub.events))
+        n = len(got)
+        t._release_next()  # vẫn bận
+        self.assertEqual(len(got), n)
+        t.members["backend"].busy = False
+        t._release_next()
+        self.assertEqual(t.queue, [])
+        self.assertEqual(got[-1][:2], ("human", "human"))
+        self.assertIn("việc mới", got[-1][2])
+        t.members["backend"].busy = True
+        t.say("khẩn")
+        t.release_now()
+        self.assertEqual(got[-1][2], "khẩn")
+        t.members["backend"].busy = False
         t.stop()
 
 

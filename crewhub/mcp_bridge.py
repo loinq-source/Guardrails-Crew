@@ -18,13 +18,22 @@ TOOLS = {
     "list_team": ("Xem trạng thái các thành viên.", {}, []),
     "merge_member": ("(Leader) Gộp nhánh đã được duyệt của một nhân viên vào nhánh của leader.",
                      {"role": "Vai trò cần gộp"}, ["role"]),
+    "grant_access": ("(Coordinator) Cấp thêm vùng GHI tối thiểu cho một thành viên. Có hiệu lực ngay, hết khi sang lần chạy mới.",
+                     {"role": "Vai trò được cấp, ví dụ frontend", "path": "Thư mục/file tương đối trong dự án, ví dụ crewhub/web/**",
+                      "reason": "Lý do cần ghi"}, ["role", "path", "reason"]),
+    "revoke_access": ("(Coordinator) Gỡ vùng ghi đã cấp.", {"role": "Vai trò", "path": "Đúng đường dẫn đã cấp"}, ["role", "path"]),
+    "list_grants": ("(Coordinator) Xem các vùng ghi đang được cấp thêm.", {}, []),
+    "list_blocks": ("(Coordinator) Xem các lần thành viên bị hook chặn gần đây.", {}, []),
 }
 LEADER_ONLY = {"merge_member"}
+COORD_ONLY = {"grant_access", "revoke_access", "list_grants", "list_blocks"}
 STAFF_ONLY = {"report"}
 
 
 def visible(name: str) -> bool:
-    return not (name in LEADER_ONLY and ROLE != "leader") and not (name in STAFF_ONLY and ROLE == "leader")
+    if name in COORD_ONLY:
+        return ROLE == "coordinator"
+    return not (name in LEADER_ONLY and ROLE != "leader") and not (name in STAFF_ONLY and ROLE in ("leader", "coordinator"))
 
 
 def call_hub(tool: str, args: dict) -> str:

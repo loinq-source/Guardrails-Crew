@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import check
 from .team import Team
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -44,6 +45,11 @@ def make_handler(team: Team, port: int):
             u = urlparse(self.path)
             if u.path == "/api/state":
                 return self._json(team.hub.snapshot())
+            if u.path == "/api/check":
+                return self._json(check.run(team.project))
+            if u.path == "/api/settings":
+                return self._json({"members": team.team_settings(), "grants": team.grant_list(), "locked": any(m.proc for m in team.members.values()),
+                                   "config": team.hub.config})
             if u.path == "/api/history":
                 return self._json(team.hub.events)
             if u.path == "/api/events":
@@ -85,8 +91,26 @@ def make_handler(team: Team, port: int):
                 return self._json({"text": team.tool(body.get("role", ""), body.get("tool", ""), body.get("args") or {})})
             if self.headers.get("X-Crew") != "1":  # trình duyệt khác nguồn không đặt được header tuỳ biến
                 return self._json({"error": "forbidden"}, 403)
+            if path == "/api/setup":
+                try:
+                    team.configure(str(body.get("lang", "")), str(body.get("manager", "")))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 409)
+                return self._json({"ok": True})
+            if path == "/api/settings":
+                try:
+                    if isinstance(body.get("revoke"), dict):
+                        team.revoke(str(body["revoke"].get("role", "")), str(body["revoke"].get("glob", "")))
+                    else:
+                        team.change_settings(body)
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
+                return self._json({"ok": True})
             if path == "/api/say" and str(body.get("text", "")).strip():
-                team.say(str(body["text"]).strip())
+                team.say(str(body["text"]).strip(), now=body.get("now") is True)
+                return self._json({"ok": True})
+            if path == "/api/release":
+                team.release_now()
                 return self._json({"ok": True})
             return self._json({"error": "not found"}, 404)
 

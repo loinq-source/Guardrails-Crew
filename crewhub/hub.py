@@ -5,16 +5,11 @@ import json
 import threading
 import time
 from pathlib import Path
-from .personas import name_of
+
+from .personas import DEFAULT_LANG, LANGS, name_of, title_of
 
 HUMAN = "human"
 LEADER = "leader"
-
-ROLE_TITLES = {
-    "leader": "Trưởng nhóm", "backend": "Backend", "frontend": "Frontend", "mobile": "Mobile", "qa": "Kiểm thử",
-    "devops": "DevOps", "security": "Bảo mật", "dba": "Cơ sở dữ liệu", "lead": "Tech lead", "ba": "Phân tích nghiệp vụ",
-    "ux": "Thiết kế UX", "pm": "Quản lý tiến độ", "da": "Phân tích dữ liệu", "doc": "Tài liệu", "cs": "Chăm sóc khách hàng",
-}
 
 
 class Hub:
@@ -22,6 +17,7 @@ class Hub:
 
     def __init__(self, team: str, members: list[str], log_path: Path | None = None):
         self.team = team
+        self.config = {"lang": DEFAULT_LANG, "manager": "", "configured": False}
         self.members = {LEADER: self._new(LEADER)}
         for role in members:
             self.members[role] = self._new(role)
@@ -29,13 +25,15 @@ class Hub:
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
         self.log_path = log_path
+        self.status_sink = None  # callable(role, status) sau mỗi lần đổi trạng thái
+        self.block_sink = None  # callable(role, hook, detail) khi một hook chặn thành viên
         self.sink = {}  # role -> callable(text) nhận tin gửi tới thành viên (do member manager gắn vào)
         if log_path:
             log_path.parent.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def _new(role: str) -> dict:
-        return {"role": role, "name": name_of(role), "title": ROLE_TITLES.get(role, role), "status": "offline", "activity": "",
+    def _new(role: str, lang: str = DEFAULT_LANG) -> dict:
+        return {"role": role, "name": name_of(role, lang), "title": title_of(role, lang), "status": "offline", "activity": "",
                 "tasks": 0, "messages": 0, "cost": 0.0, "branch": None}
 
     # ------------------------------------------------------------------ sự kiện
@@ -67,6 +65,8 @@ class Hub:
             m["status"], m["activity"] = status, activity
         if changed:
             self.emit("status", role=role, name=m["name"], title=m["title"], status=status, activity=activity)
+            if self.status_sink:
+                self.status_sink(role, status)
 
     def add_cost(self, role: str, usd: float) -> None:
         with self.lock:
@@ -99,6 +99,22 @@ class Hub:
         if sink:
             sink(frm, kind, text)
         return ev
+
+    def configure(self, lang: str, manager: str) -> None:
+        """Ngôn ngữ và cách gọi người dùng; đặt tên nhân vật theo ngôn ngữ và báo giao diện."""
+        if lang not in LANGS:
+            raise ValueError("ngôn ngữ không hỗ trợ")
+        with self.lock:
+            self.config = {"lang": lang, "manager": manager.strip()[:40], "configured": True}
+            for r, m in self.members.items():
+                m["name"], m["title"] = name_of(r, lang), title_of(r, lang)
+        self.emit("config", **self.config)
+        for r, m in list(self.members.items()):
+            self.emit("status", role=r, name=m["name"], title=m["title"], status=m["status"], activity=m["activity"])
+
+    def blocked(self, role: str, hook: str, detail: str) -> None:
+        if self.block_sink:
+            self.block_sink(role, hook, detail)
 
     def team_roster(self) -> str:
         return "\n".join(f"- {r}: {m['name']}, {m['title']}" for r, m in self.members.items() if r != LEADER)
