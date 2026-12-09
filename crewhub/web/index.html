@@ -1,78 +1,335 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><title>Crew Hub</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
 <style>
-:root{--bg:#f4f5fb;--card:#fff;--ink:#222a44;--mut:#7b839c;--line:#c9cde0;--acc:#3b5bdb;--ok:#2f9e6b;--warn:#e8890c;--bad:#d6336c}
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:grid;grid-template-columns:1fr 440px;grid-template-rows:auto 1fr auto}
-header{grid-column:1/3;display:flex;gap:16px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);background:#fff}
-header b{font-size:16px}header .mut{color:var(--mut)}
-#map{position:relative;overflow:auto}#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.node{position:absolute;width:150px;text-align:center;transform:translate(-50%,0)}
-.av{width:62px;height:62px;border-radius:50%;margin:0 auto 4px;display:grid;place-items:center;font-size:30px;background:#e7ebff;border:3px solid var(--line)}
-.node.working .av{border-color:var(--warn);animation:p 1.2s infinite}.node.done .av{border-color:var(--ok)}.node.offline .av{opacity:.55}
-@keyframes p{50%{box-shadow:0 0 0 8px #e8890c33}}
-.node .t{font-weight:600}.node .r{font-size:11px;color:var(--mut)}
-.badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:9px;background:#e9ecf5;color:var(--mut);margin-top:2px}
-.working .badge{background:#fff1dc;color:var(--warn)}.done .badge{background:#dcf5e9;color:var(--ok)}
-.act{font-size:11px;color:var(--mut);min-height:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.stat{font-size:11px;color:var(--mut)}
-#chat{border-left:1px solid var(--line);background:#fff;display:flex;flex-direction:column;min-height:0}
-#chat h3{margin:0;padding:10px 14px;font-size:14px;border-bottom:1px solid var(--line)}
-#msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
-.m{background:#eef0fa;border-radius:10px;padding:8px 11px;max-width:100%}.m.human{background:#dfe8ff}.m.report{background:#e3f6ec}.m.task{background:#fff3df}
-.m .h{font-size:11px;color:var(--mut);margin-bottom:2px}.m .b{white-space:pre-wrap;word-break:break-word}
-.sys{font-size:11px;color:var(--mut);text-align:center}.sys.bad{color:var(--bad)}
-form{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
-input[type=text]{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:9px;font:inherit}
-button{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:9px 18px;font:inherit;cursor:pointer}
-button.ghost{background:#eef0fa;color:var(--ink);padding:6px 12px}
-footer{grid-column:1/3;display:flex;gap:12px;align-items:center;padding:8px 18px;border-top:1px solid var(--line);background:#fff}
-#slider{flex:1}
+:root{
+  --bg:#f6f7fb;--panel:#ffffff;--panel2:#f1f3f9;--ink:#171b2e;--mut:#6b7390;--line:#e3e6f0;
+  --acc:#5b5bf0;--acc2:#8b5cf6;--acc-soft:#ececff;--ok:#12a36b;--ok-soft:#dcf6ea;--warn:#e68a00;--warn-soft:#fff0d6;--bad:#e5484d;
+  --shadow:0 1px 2px rgba(20,24,50,.05),0 8px 24px rgba(20,24,50,.06);--r:16px;
+  --scene-bg:#e9ecfb;--scene-floor:#dfe3f7;--scene-grid:#b9c0e6;--scene-line:#8d98d4;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#0e1020;--panel:#161a2e;--panel2:#1d2240;--ink:#eceefb;--mut:#9aa2c4;--line:#272c4b;
+  --acc:#7c7cff;--acc2:#a78bfa;--acc-soft:#26294f;--ok:#3ecf9b;--ok-soft:#14352b;--warn:#ffb020;--warn-soft:#3a2d12;--bad:#ff6b70;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);
+  --scene-bg:#0a0d1c;--scene-floor:#12172e;--scene-grid:#27305a;--scene-line:#5b6bd6}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);
+  display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;padding:14px;-webkit-font-smoothing:antialiased}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+
+header{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:10px 16px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+header h1{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:var(--panel2);color:var(--mut);font-size:12px;font-weight:500}
+.pill.team{background:var(--acc-soft);color:var(--acc)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.pill.live .dot{background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:ping 1.8s infinite}
+.pill.replay .dot{background:var(--warn)}
+@keyframes ping{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.sp{flex:1}
+.tog{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:13px}
+.tog .n{background:var(--bad);color:#fff;border-radius:99px;font-size:10.5px;font-weight:600;padding:0 6px;min-width:18px;text-align:center}
+.tog .n[hidden]{display:none}
+.x{background:transparent;border:0;color:var(--mut);padding:2px 8px;font-size:20px;line-height:1;border-radius:8px;font-weight:400}
+.x:hover{background:var(--panel2);filter:none;color:var(--ink)}
+body{transition:grid-template-columns .25s ease}
+body.chat-closed{grid-template-columns:minmax(0,1fr) 0px;column-gap:0}
+body.chat-closed #chat{display:none}
+
+#map{position:relative;overflow-x:hidden;overflow-y:auto;min-height:0;
+  background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+#stage{position:relative;width:100%;min-height:440px}
+#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#lines path,#lines line{fill:none;stroke:var(--line);stroke-width:2;stroke-linecap:round}
+#lines .on{stroke:var(--acc);stroke-dasharray:6 7;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-13}}
+
+.node{position:absolute;width:var(--nw,164px);transform:translate(-50%,0);text-align:center;padding:14px 10px 12px;background:var(--panel);
+  border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);transition:border-color .2s,transform .2s,box-shadow .2s}
+.node:hover{transform:translate(-50%,-2px)}
+.node.working{border-color:var(--warn)}.node.done{border-color:var(--ok)}.node.offline{opacity:.6}
+.av{width:56px;height:56px;border-radius:50%;margin:0 auto 8px;display:grid;place-items:center;font-size:26px;position:relative;
+  background:linear-gradient(135deg,var(--acc-soft),var(--panel2));border:2px solid var(--line)}
+.node.working .av{border-color:var(--warn);animation:pulse 1.6s infinite}.node.done .av{border-color:var(--ok)}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--warn) 22%,transparent)}}
+.node .t{font-weight:650;font-size:14px}.node .r{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;padding:2px 9px;border-radius:99px;background:var(--panel2);color:var(--mut);margin-top:7px}
+.badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.working .badge{background:var(--warn-soft);color:var(--warn)}.done .badge{background:var(--ok-soft);color:var(--ok)}
+.act{font-size:11.5px;color:var(--mut);min-height:17px;margin-top:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.stat{display:flex;justify-content:center;gap:10px;font-size:11px;color:var(--mut);margin-top:6px;padding-top:7px;border-top:1px solid var(--line)}
+
+#gl,#labels,#hud3d{position:absolute;inset:0;display:none}
+#map.m3d{overflow:hidden;background-image:none}#map.m3d #stage{display:none}
+#map.m3d #gl,#map.m3d #labels,#map.m3d #hud3d{display:block}
+#gl canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}#gl canvas:active{cursor:grabbing}
+#labels,#hud3d{pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;will-change:transform}
+.lbl .c2{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 10px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);transform:translateX(-50%);white-space:nowrap}
+.lbl .t{font-weight:650;font-size:13px}.lbl .badge{margin-top:0}
+.lbl .act{max-width:170px;margin-top:0;min-height:0}.lbl .act:empty{display:none}
+.lbl.working .c2{border-color:var(--warn)}.lbl.done .c2{border-color:var(--ok)}.lbl.offline .c2{opacity:.65}
+#hud3d .hint{position:absolute;left:14px;bottom:10px;font-size:12px;color:var(--mut)}
+#hud3d button{position:absolute;right:12px;bottom:10px;pointer-events:auto}
+#loading3d{position:absolute;left:14px;top:12px;font-size:12px;color:var(--mut)}
+#chat{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#chat h3{margin:0;padding:14px 16px;font-size:14px;font-weight:650;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+#chat h3 .mut{font-weight:500;font-size:12px;color:var(--mut)}
+#msgs{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+.empty{margin:auto;text-align:center;color:var(--mut);padding:20px}.empty .big{font-size:34px}
+.msg{display:flex;gap:9px;align-items:flex-end;animation:in .25s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.msg .ava{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:15px;background:var(--panel2);border:1px solid var(--line)}
+.msg .col{min-width:0;max-width:82%}
+.msg .h{font-size:11.5px;color:var(--mut);margin:0 4px 3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.msg .h b{color:var(--ink);font-weight:600}
+.chip{font-size:10px;padding:0 7px;border-radius:99px;background:var(--panel2);color:var(--mut);font-weight:500}
+.chip.task{background:var(--warn-soft);color:var(--warn)}.chip.report{background:var(--ok-soft);color:var(--ok)}
+.bub{background:var(--panel2);padding:8px 12px;border-radius:16px 16px 16px 4px;white-space:pre-wrap;word-break:break-word}
+.msg.me{flex-direction:row-reverse}.msg.me .h{justify-content:flex-end}
+.msg.me .bub{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:16px 16px 4px 16px}
+.msg.report .bub{background:var(--ok-soft)}.msg.task .bub{background:var(--warn-soft)}
+.typing .bub{display:inline-flex;gap:4px;align-items:center;padding:11px 14px}
+.typing .bub i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:blink 1.2s infinite}
+.typing .bub i:nth-child(2){animation-delay:.2s}.typing .bub i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.typing .h{font-style:italic}
+.sys{font-size:11.5px;color:var(--mut);text-align:center;background:var(--panel2);border-radius:99px;padding:3px 12px;align-self:center}.sys.bad{color:var(--bad)}
+
+form{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+input[type=text]{flex:1;min-width:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:var(--panel2);color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+button{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border:0;border-radius:12px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;transition:filter .15s,transform .1s}
+button:hover{filter:brightness(1.08)}button:active{transform:scale(.97)}
+button.ghost{background:var(--panel2);color:var(--ink);padding:6px 14px;font-weight:500;border:1px solid var(--line)}
+
+footer{grid-column:1/3;display:flex;gap:12px;align-items:center;padding:10px 16px}
+#slider{flex:1;accent-color:var(--acc)}
+.mut{color:var(--mut)}#pos{min-width:64px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+
+@media(max-width:900px){
+  body{grid-template-columns:1fr;grid-template-rows:auto minmax(260px,45vh) minmax(320px,1fr) auto;height:auto;min-height:100%}
+  header,footer{grid-column:1}
+  body.chat-closed{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,1fr) auto}
+}
 </style></head><body>
-<header><b id="team">Crew Hub</b><span class="mut" id="clock"></span><span class="mut" id="cost"></span></header>
-<div id="map"><svg id="lines"></svg></div>
-<div id="chat"><h3>Trao đổi <span class="mut" id="count"></span></h3><div id="msgs"></div>
-<form id="f"><input type="text" id="in" placeholder="Nhập yêu cầu cho đội" autocomplete="off"><button>Gửi</button></form></div>
-<footer><button class="ghost" id="restart">Xem từ đầu</button><input type="range" id="slider" min="0" max="0" value="0"><span class="mut" id="pos"></span><button class="ghost" id="live">Trực tiếp</button></footer>
+<header class="card"><div class="logo">C</div><h1>Crew Hub</h1><span class="pill team" id="team" hidden></span><span class="sp"></span>
+  <span class="pill" id="clock"></span><span class="pill" id="cost" hidden></span><button class="ghost tog" id="viewBtn" type="button" title="Chuyển 3D / 2D">🧊 Xem 3D</button><button class="ghost tog" id="toggleChat" title="Đóng/mở khung trao đổi">💬 <span id="togText">Ẩn trao đổi</span><span class="n" id="unread" hidden></span></button><span class="pill live" id="mode"><span class="dot"></span><span id="modeText">Trực tiếp</span></span></header>
+<div id="map" class="card"><div id="stage"><svg id="lines"></svg></div><div id="gl"></div><div id="labels"></div>
+<div id="hud3d"><span class="hint">Kéo để xoay · cuộn để zoom</span><button class="ghost" id="camReset" type="button" title="Đặt lại camera">⟲ Đặt lại góc nhìn</button></div><div id="loading3d" hidden>Đang tải cảnh 3D…</div></div>
+<div id="chat" class="card"><h3><span>Trao đổi <span id="count"></span></span><button class="x" id="closeChat" title="Đóng" aria-label="Đóng khung trao đổi">×</button></h3><div id="msgs"></div>
+<form id="f"><input type="text" id="in" placeholder="Nhập yêu cầu cho đội…" autocomplete="off"><button>Gửi</button></form></div>
+<footer class="card"><button class="ghost" id="restart">⏮ Xem từ đầu</button><input type="range" id="slider" min="0" max="0" value="0"><span class="mut" id="pos"></span><button class="ghost" id="live">● Trực tiếp</button></footer>
 <script>
 const ICON={leader:"🧑‍💼",backend:"🛠️",frontend:"🎨",mobile:"📱",qa:"🧪",devops:"🚀",security:"🛡️",dba:"🗄️",lead:"🧭",ba:"📋",ux:"✏️",pm:"📅",da:"📊",doc:"📝",cs:"💬",human:"🙂"};
 const TITLES={human:"Bạn",leader:"Trưởng nhóm"};const LABEL={working:"Đang làm",idle:"Rảnh",done:"Đã nộp báo cáo",offline:"Chưa mở"};
 const KIND={task:"giao việc",report:"báo cáo",chat:"trao đổi",human:"yêu cầu"};
-let events=[],view=null,live=true,state;
+let events=[],live=true,seen=0,mode="2d",dirty=true;
+const reduced=matchMedia("(prefers-reduced-motion:reduce)");
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const CHAT_KEY="crewhub.chat";
+function setChat(open){document.body.classList.toggle("chat-closed",!open);localStorage.setItem(CHAT_KEY,open?"1":"0");
+  $("togText").textContent=open?"Ẩn trao đổi":"Hiện trao đổi";if(open)seen=events.filter(e=>e.type==="message").length;render()}
+const chatOpen=()=>!document.body.classList.contains("chat-closed");
 const $=id=>document.getElementById(id);
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function nameOf(s,r){const m=s.members[r];return r==="human"?"Bạn":(m&&m.name)||TITLES[r]||r}
+function who(s,r){const m=s.members[r];return m&&m.name?`${m.name} (${m.title||TITLES[r]||r})`:(TITLES[r]||r)}
 function fresh(){return{members:{},order:[],msgs:[],cost:0,start:null,team:""}}
 function apply(s,e){
   if(!s.start)s.start=e.ts;
   if(e.type==="team"){s.team=e.name}
-  else if(e.type==="status"){const m=s.members[e.role]||(s.members[e.role]={role:e.role,tasks:0,msgs:0});if(!s.order.includes(e.role))s.order.push(e.role);Object.assign(m,{status:e.status,activity:e.activity})}
+  else if(e.type==="status"){const m=s.members[e.role]||(s.members[e.role]={role:e.role,tasks:0,msgs:0});if(!s.order.includes(e.role))s.order.push(e.role);Object.assign(m,{status:e.status,activity:e.activity,name:e.name,title:e.title})}
   else if(e.type==="message"){s.msgs.push(e);for(const r of[e.frm,e.to]){const m=s.members[r];if(m)m.msgs++}if(e.kind==="task"&&s.members[e.to])s.members[e.to].tasks++}
   else if(e.type==="hook"){s.msgs.push({sys:`${e.role}: hook ${e.hook} ${e.outcome==="blocked"?"đã chặn":"lỗi"} — ${e.detail}`,bad:1})}
   else if(e.type==="merge"){s.msgs.push({sys:`Gộp ${e.role}: ${e.ok?"xong":"xung đột — "+e.detail}`,bad:!e.ok})}
 }
 function build(n){const s=fresh();for(const e of events.slice(0,n))apply(s,e);return s}
 function node(r,x,y,m){
-  const st=m?m.status:"offline";return`<div class="node ${st}" style="left:${x}px;top:${y}px"><div class="av">${ICON[r]||"🤖"}</div><div class="t">${TITLES[r]||(m&&m.title)||r}</div><div class="r">${r}</div><span class="badge">${LABEL[st]||st}</span><div class="act">${m&&m.activity||""}</div><div class="stat">${m?`Việc ${m.tasks} · Tin ${m.msgs}`:""}</div></div>`}
+  const st=m?m.status:"offline";
+  return`<div class="node ${st}" style="left:${x}px;top:${y}px"><div class="av">${ICON[r]||"🤖"}</div><div class="t">${esc((m&&m.name)||TITLES[r]||r)}</div><div class="r">${esc(r==="human"?"Người dùng":(m&&m.title)||r)}</div>`+
+    (r==="human"?"":`<span class="badge">${LABEL[st]||st}</span><div class="act" title="${esc(m&&m.activity||"")}">${esc(m&&m.activity||"")}</div><div class="stat"><span>Việc ${m?m.tasks:0}</span><span>Tin ${m?m.msgs:0}</span></div>`)+`</div>`}
 function render(){
   const n=live?events.length:+$("slider").value;const s=build(n);
-  $("team").textContent="Crew Hub — "+(s.team||"");
-  const map=$("map"),W=Math.max(map.clientWidth,900),roles=s.order.filter(r=>r!=="leader");
-  const step=Math.max(160,Math.min(190,(W-80)/Math.max(roles.length,1))),x0=W/2-(roles.length-1)*step/2;
-  let html=node("human",90,150,{status:"idle",title:"Bạn",activity:"",tasks:0,msgs:0}).replace(/<div class="stat">.*?<\/div>/,"");
-  html+=node("leader",W/2,40,s.members.leader);let svg=`<line x1="90" y1="180" x2="${W/2}" y2="80" stroke="#c9cde0" stroke-width="2"/>`;
-  roles.forEach((r,i)=>{const x=x0+i*step;html+=node(r,x,300,s.members[r]);svg+=`<path d="M${W/2} 120 C ${W/2} 210, ${x} 210, ${x} 300" fill="none" stroke="#c9cde0" stroke-width="2"/>`});
-  map.querySelectorAll(".node").forEach(e=>e.remove());map.insertAdjacentHTML("beforeend",html);$("lines").innerHTML=svg;
-  const box=$("msgs"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-40;
-  box.innerHTML=s.msgs.map(m=>m.sys?`<div class="sys ${m.bad?"bad":""}">${esc(m.sys)}</div>`:`<div class="m ${m.kind}"><div class="h">${TITLES[m.frm]||m.frm} → ${TITLES[m.to]||m.to} · ${KIND[m.kind]||m.kind} · ${new Date(m.ts*1000).toLocaleTimeString()}</div><div class="b">${esc(m.text)}</div></div>`).join("");
+  if(mode==="3d")update3d(s);else{
+  const roles=s.order.filter(r=>r!=="leader"),map=$("map"),stage=$("stage");
+  const W=Math.max(map.clientWidth-2,320),GAP=12,MIN=128,MAXW=164,ROW=190,TOP=300;
+  const perRow=Math.max(1,Math.min(roles.length||1,Math.floor((W-GAP)/(MIN+GAP)))),rows=Math.ceil(roles.length/perRow)||1;
+  const nw=Math.min(MAXW,Math.floor((W-GAP*(perRow+1))/perRow)),cx=W/2;
+  stage.style.setProperty("--nw",nw+"px");stage.style.height=(TOP+rows*ROW+10)+"px";
+  const lead=s.members.leader,hx=Math.max(nw/2+8,Math.min(cx-nw-20,nw/2+8+40));
+  let html=node("human",hx,150,{status:"idle"})+node("leader",cx,34,lead);
+  let svg=`<path d="M${hx} 150 C ${hx} 100, ${cx-nw/2-30} 90, ${cx-nw/2} 90" class="${lead&&lead.status==="working"?"on":""}"/>`;
+  roles.forEach((r,i)=>{const row=Math.floor(i/perRow),inRow=Math.min(perRow,roles.length-row*perRow),col=i%perRow;
+    const x=cx+(col-(inRow-1)/2)*(nw+GAP),y=TOP+row*ROW,m=s.members[r];html+=node(r,x,y,m);
+    svg+=`<path d="M${cx} 175 C ${cx} ${y-50}, ${x} ${y-50}, ${x} ${y}" class="${m&&m.status==="working"?"on":""}"/>`});
+  stage.querySelectorAll(".node").forEach(e=>e.remove());stage.insertAdjacentHTML("beforeend",html);$("lines").innerHTML=svg;}
+
+  if(s.team){$("team").hidden=false;$("team").textContent=s.team}
+  const box=$("msgs"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-60;
+  box.innerHTML=s.msgs.length?s.msgs.map(m=>{
+    if(m.sys)return`<div class="sys ${m.bad?"bad":""}">${esc(m.sys)}</div>`;
+    const me=m.frm==="human",time=new Date(m.ts*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+    const kind=m.kind==="chat"||m.kind==="human"?"":`<span class="chip ${m.kind}">${KIND[m.kind]||m.kind}</span>`;
+    return`<div class="msg ${me?"me":""} ${m.kind}"><div class="ava">${ICON[m.frm]||"🤖"}</div><div class="col"><div class="h"><b>${esc(nameOf(s,m.frm))}</b>→ ${esc(nameOf(s,m.to))} ${kind}<span>${time}</span></div><div class="bub">${esc(m.text)}</div></div></div>`}).join("")
+    :`<div class="empty"><div class="big">💬</div>Chưa có trao đổi nào.<br>Nhập yêu cầu bên dưới để giao việc cho đội.</div>`;
+  const typers=s.order.filter(r=>s.members[r].status==="working");
+  box.insertAdjacentHTML("beforeend",typers.map(r=>`<div class="msg typing"><div class="ava">${ICON[r]||"🤖"}</div><div class="col"><div class="h"><b>${esc(nameOf(s,r))}</b> đang soạn…</div><div class="bub"><i></i><i></i><i></i></div></div></div>`).join(""));
   if(atEnd)box.scrollTop=box.scrollHeight;
-  $("count").textContent=`Tin ${s.msgs.filter(m=>!m.sys).length}`;
+  const total=s.msgs.filter(m=>!m.sys).length;$("count").textContent=`${total} tin`;
+  if(chatOpen())seen=total;const un=Math.max(0,total-seen);$("unread").hidden=!un;$("unread").textContent=un>99?"99+":un;
+
   const sl=$("slider");sl.max=events.length;if(live)sl.value=events.length;
   $("pos").textContent=live?"Trực tiếp":`${n}/${events.length}`;
-  if(s.start)$("clock").textContent="Đã chạy "+Math.floor(((live?Date.now()/1000:(events[n-1]||{ts:s.start}).ts)-s.start)/60)+" phút";
+  $("mode").className="pill "+(live?"live":"replay");$("modeText").textContent=live?"Trực tiếp":"Xem lại";
+  if(s.start){const t=(live?Date.now()/1000:(events[n-1]||{ts:s.start}).ts)-s.start;$("clock").textContent="⏱ "+Math.floor(t/60)+" phút"}
 }
-function esc(t){return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+
+/* ---------- 3D (three.js qua CDN; lỗi thì ở lại 2D) ---------- */
+let THREE,renderer,scene,camera,controls,floor,grid,hemi,clock3,ready=false,lastCount=0,tmp;
+const actors=new Map(),links=new Map(),pulses=[];
+const STATUS_COL={working:0xf59f0b,done:0x2fbf7f,idle:0x5b7cff,offline:0x8a90a6};
+const KIND_COL={task:0xf59f0b,report:0x2fbf7f,chat:0x5b7cff,human:0xc77dff};
+const cssCol=v=>new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+function applySceneTheme(){
+  if(!ready)return;const bg=cssCol("--scene-bg");scene.background=bg;scene.fog=new THREE.Fog(bg,35,80);
+  floor.material.color.copy(cssCol("--scene-floor"));grid.material.color.copy(cssCol("--scene-grid"));
+  const lc=cssCol("--scene-line");for(const l of links.values())l.userData.base=lc;
+  hemi.intensity=matchMedia("(prefers-color-scheme:dark)").matches?.9:1.25;dirty=true;
+}
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change",applySceneTheme);
+async function init3d(){
+  const load=Promise.all([import("three"),import("three/addons/controls/OrbitControls.js")]);
+  const [T,oc]=await Promise.race([load,new Promise((_,rej)=>setTimeout(()=>rej(new Error("tải three.js quá lâu")),10000))]);
+  THREE=T;tmp=new THREE.Vector3();
+  renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();useMode("2d")});
+  $("gl").appendChild(renderer.domElement);
+  scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(45,1,.1,200);camera.position.set(0,10,17);
+  controls=new oc.OrbitControls(camera,renderer.domElement);
+  controls.target.set(0,1.2,0);controls.enableDamping=!reduced.matches;controls.maxPolarAngle=Math.PI*.48;controls.minDistance=5;controls.maxDistance=45;
+  controls.addEventListener("change",()=>{dirty=true});controls.update();
+  hemi=new THREE.HemisphereLight(0xffffff,0x6670a8,1.2);scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(6,14,8);scene.add(sun);
+  floor=new THREE.Mesh(new THREE.CircleGeometry(40,72),new THREE.MeshBasicMaterial());floor.rotation.x=-Math.PI/2;scene.add(floor);
+  grid=new THREE.GridHelper(80,40);grid.material.transparent=true;grid.material.opacity=.5;grid.position.y=.01;scene.add(grid);
+  clock3=new THREE.Clock();new ResizeObserver(resize3d).observe($("map"));
+  $("camReset").onclick=()=>{camera.position.set(0,10,17);controls.target.set(0,1.2,0);controls.update();dirty=true};
+  ready=true;applySceneTheme();requestAnimationFrame(loop);
+}
+function resize3d(){if(!ready)return;const el=$("map"),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=true}
+function makeActor(role){
+  const g=new THREE.Group(),bot=new THREE.Group();g.add(bot);
+  const mat=new THREE.MeshStandardMaterial({color:STATUS_COL.offline,roughness:.35,metalness:.15,transparent:true,emissive:new THREE.Color(0x000000)});
+  const ped=new THREE.Mesh(new THREE.CylinderGeometry(1,1.15,.25,40),new THREE.MeshStandardMaterial({color:0x2b3263,roughness:.6,transparent:true}));ped.position.y=.12;g.add(ped);
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(.5,.7,6,16),mat);body.position.y=1.1;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.38,24,16),mat);head.position.y=2.2;
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(.5,.14,.2),new THREE.MeshBasicMaterial({color:0x7df9ff}));visor.position.set(0,2.24,.3);
+  bot.add(body,head,visor);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.3,.05,8,64),new THREE.MeshBasicMaterial({color:STATUS_COL.offline,transparent:true}));ring.rotation.x=Math.PI/2;ring.position.y=.2;g.add(ring);
+  if(role==="leader"){const halo=new THREE.Mesh(new THREE.TorusGeometry(.45,.05,8,32),new THREE.MeshBasicMaterial({color:0xffd34d}));halo.rotation.x=Math.PI/2;halo.position.y=2.95;bot.add(halo);g.scale.setScalar(1.3)}
+  scene.add(g);
+  const el=document.createElement("div");el.className="lbl";$("labels").appendChild(el);
+  return{role,group:g,bot,mat,ped,ring,el,target:new THREE.Vector3(),color:new THREE.Color(STATUS_COL.offline),status:"offline",phase:Math.random()*6,key:"",placed:false};
+}
+function layout(roles){
+  const R=Math.max(6,roles.length*1.15),pos={leader:[0,0,0],human:[-(R+4),0,R*.55]};
+  roles.forEach((r,i)=>{const th=roles.length>1?-1.75+3.5*i/(roles.length-1):0;pos[r]=[R*Math.sin(th),0,-R*Math.cos(th)]});
+  return pos;
+}
+const arcPt=(a,b,t,out)=>{const d=a.distanceTo(b);out.lerpVectors(a,b,t);out.y=1.3+Math.sin(Math.PI*t)*(1.2+d*.12);return out};
+function link(role){
+  let l=links.get(role);if(l)return l;
+  const geo=new THREE.BufferGeometry().setAttribute("position",new THREE.BufferAttribute(new Float32Array(33*3),3));
+  l=new THREE.Line(geo,new THREE.LineBasicMaterial({transparent:true,opacity:.7}));l.frustumCulled=false;l.userData.base=cssCol("--scene-line");scene.add(l);links.set(role,l);return l;
+}
+function update3d(s){
+  if(!ready)return;
+  const roles=s.order.filter(r=>r!=="leader"),all=["human","leader",...roles],pos=layout(roles);
+  for(const r of all){
+    let a=actors.get(r);if(!a){a=makeActor(r);actors.set(r,a)}
+    const m=r==="human"?{status:"idle"}:s.members[r],st=m?m.status:"offline";a.status=st;a.color.setHex(STATUS_COL[st]||STATUS_COL.offline);
+    a.target.set(...pos[r]);if(!a.placed||reduced.matches){a.group.position.copy(a.target);a.placed=true}
+    const key=[r,nameOf(s,r),st,m&&m.activity].join("|");
+    if(key!==a.key){a.key=key;a.el.className=`lbl ${st}`;
+      a.el.innerHTML=`<div class="c2"><span class="t">${ICON[r]||"🤖"} ${esc(nameOf(s,r))}</span>${r==="human"?"":`<span class="badge">${LABEL[st]||st}</span><span class="act">${esc(m&&m.activity||"")}</span>`}</div>`}
+    if(r!=="leader")link(r);
+  }
+  for(const [r,a] of [...actors]){if(all.includes(r))continue;scene.remove(a.group);a.el.remove();actors.delete(r);const l=links.get(r);if(l){scene.remove(l);l.geometry.dispose();links.delete(r)}}
+  const msgs=s.msgs.filter(m=>!m.sys),diff=msgs.length-lastCount;
+  if(diff>0&&diff<=4&&!reduced.matches)for(const m of msgs.slice(-diff))spawnPulse(m);
+  lastCount=msgs.length;dirty=true;
+}
+const endpoint=role=>{const a=actors.get(role);return a&&a.group.position};
+function spawnPulse(m){
+  if(!endpoint(m.frm)||!endpoint(m.to)||m.frm===m.to)return;
+  const col=KIND_COL[m.kind]||KIND_COL.chat;
+  for(let i=0;i<4;i++){const mesh=new THREE.Mesh(new THREE.SphereGeometry(.16-i*.025,12,8),new THREE.MeshBasicMaterial({color:col,transparent:true}));mesh.visible=false;scene.add(mesh);
+    pulses.push({mesh,from:m.frm,to:m.to,t0:performance.now()/1000+i*.09,dur:1.3})}
+}
+function frame(dt,t){
+  const rm=reduced.matches,k=rm?1:1-Math.exp(-dt*6),leader=actors.get("leader");
+  for(const a of actors.values()){
+    a.group.position.lerp(a.target,k);a.group.rotation.y=Math.atan2(-a.group.position.x,-a.group.position.z);
+    const w=a.status==="working";
+    a.bot.position.y=rm?0:(w?.12+Math.sin(t*4+a.phase)*.12:a.status==="offline"?0:Math.sin(t*1.2+a.phase)*.03);
+    a.mat.color.lerp(a.color,rm?1:.12);a.ring.material.color.lerp(a.color,rm?1:.12);a.mat.emissive.copy(a.mat.color);
+    a.mat.emissiveIntensity=w?.55+(rm?0:.35*Math.sin(t*5+a.phase)):a.status==="done"?.3:a.status==="idle"?.12:0;
+    const op=a.status==="offline"?.35:1;a.mat.opacity=op;a.ped.material.opacity=op;a.ring.material.opacity=a.status==="offline"?.3:.9;
+    a.ring.rotation.z+=rm?0:dt*(w?2.2:.3);a.ring.scale.setScalar(1+(w&&!rm?.06*Math.sin(t*5):0));
+  }
+  for(const [r,l] of links){
+    const a=actors.get(r);if(!a||!leader)continue;const arr=l.geometry.attributes.position.array;
+    for(let i=0;i<=32;i++){arcPt(leader.group.position,a.group.position,i/32,tmp);arr[i*3]=tmp.x;arr[i*3+1]=tmp.y;arr[i*3+2]=tmp.z}
+    l.geometry.attributes.position.needsUpdate=true;l.material.color.copy(l.userData.base);if(a.status==="working")l.material.color.lerp(new THREE.Color(STATUS_COL.working),.7);
+  }
+  const now=performance.now()/1000;
+  for(let i=pulses.length-1;i>=0;i--){const p=pulses[i],u=(now-p.t0)/p.dur,a=endpoint(p.from),b=endpoint(p.to);
+    if(u>=1||!a||!b){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();pulses.splice(i,1);continue}
+    if(u<0)continue;p.mesh.visible=true;
+    let from=a,to=b,q=u;
+    if(p.from!=="leader"&&p.to!=="leader"&&leader){if(u<.5){to=leader.group.position;q=u*2}else{from=leader.group.position;q=u*2-1}}
+    arcPt(from,to,q,tmp);p.mesh.position.copy(tmp);p.mesh.scale.setScalar(1+.6*Math.sin(Math.PI*u));p.mesh.material.opacity=Math.min(1,(1-u)*3)}
+  const w=$("map").clientWidth,h=$("map").clientHeight;
+  for(const a of actors.values()){
+    tmp.copy(a.group.position);tmp.y+=a.role==="leader"?4.6:3.6;tmp.project(camera);
+    const vis=tmp.z<1&&tmp.z>-1;a.el.style.display=vis?"":"none";
+    if(vis)a.el.style.transform=`translate(${((tmp.x+1)/2*w).toFixed(1)}px,${((1-tmp.y)/2*h).toFixed(1)}px) translateY(-100%)`;
+  }
+}
+function loop(){
+  requestAnimationFrame(loop);if(mode!=="3d")return;
+  const dt=Math.min(clock3.getDelta(),.1),t=clock3.elapsedTime;
+  if(reduced.matches){if(!dirty)return;dirty=false}
+  controls.update();frame(dt,t);renderer.render(scene,camera);
+}
+function useMode(m){
+  mode=m;const is3=m==="3d";$("map").classList.toggle("m3d",is3);
+  $("viewBtn").textContent=is3?"▦ Xem 2D":"🧊 Xem 3D";
+  if(is3){resize3d();if(clock3)clock3.getDelta()}
+  dirty=true;render();
+}
+async function try3d(){
+  $("loading3d").hidden=false;
+  try{if(!ready)await init3d();useMode("3d")}catch(e){console.info("Không bật được 3D, dùng 2D:",e.message)}
+  $("loading3d").hidden=true;
+}
+$("viewBtn").onclick=async()=>{
+  if(mode==="3d"){LS.set("crewhub.view","2d");useMode("2d");return}
+  LS.set("crewhub.view","3d");await try3d();
+};
 $("f").onsubmit=async ev=>{ev.preventDefault();const t=$("in").value.trim();if(!t)return;$("in").value="";
   await fetch("/api/say",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({text:t})})};
 $("slider").oninput=()=>{live=false;render()};$("live").onclick=()=>{live=true;render()};$("restart").onclick=()=>{live=false;$("slider").value=0;render()};
+$("toggleChat").onclick=()=>setChat(!chatOpen());$("closeChat").onclick=()=>setChat(false);
+if(localStorage.getItem(CHAT_KEY)==="0"){document.body.classList.add("chat-closed");$("togText").textContent="Hiện trao đổi"}
+addEventListener("resize",()=>render());
 (async()=>{events=await (await fetch("/api/history")).json();render();
-  const es=new EventSource("/api/events?since="+events.length);es.onmessage=m=>{events.push(JSON.parse(m.data));if(live)render();else $("slider").max=events.length}})();
+  const es=new EventSource("/api/events?since="+events.length);es.onmessage=m=>{events.push(JSON.parse(m.data));if(live)render();else $("slider").max=events.length};
+  if(LS.get("crewhub.view")!=="2d"&&!new URLSearchParams(location.search).has("2d"))try3d();
+})();
 setInterval(()=>live&&render(),30000);
 </script></body></html>

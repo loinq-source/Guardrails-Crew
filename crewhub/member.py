@@ -62,7 +62,7 @@ class Member:
         return out
 
     def _command(self) -> list[str]:
-        prompt = prompts.build(self.role, self.hub.members[self.role]["title"], self.branch, self.hub.team_roster())
+        prompt = prompts.build(self.role, self.hub.members[self.role]["title"], self.branch, self.hub.team_roster(), list(self.hub.members))
         cmd = [self.claude_bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--include-hook-events", "--setting-sources", "project", "--settings", str(self._settings()),
                "--mcp-config", str(self._mcp_config()), "--strict-mcp-config", "--permission-mode", self.mode,

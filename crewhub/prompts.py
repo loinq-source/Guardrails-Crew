@@ -1,5 +1,7 @@
 """Lời nhắc hệ thống của từng thành viên. Quy tắc phối hợp nằm ở đây; quyền hạn thật nằm ở hook và scope."""
 
+from .personas import PERSONAS, style_for
+
 COMMON = """Bạn là thành viên "{title}" ({role}) trong một đội làm việc gồm các Claude Code chạy song song.
 Mỗi người có worktree riêng (thư mục hiện tại của bạn, nhánh {branch}); không sửa thư mục của người khác.
 Đội gồm:
@@ -36,6 +38,8 @@ Cách làm việc:
 Không kết thúc khi còn nhân viên chưa báo cáo hoặc chưa được đánh giá."""
 
 
-def build(role: str, title: str, branch: str, roster: str) -> str:
+def build(role: str, title: str, branch: str, roster: str, others: list[str] | None = None) -> str:
     base = COMMON.format(title=title, role=role, branch=branch, roster=roster)
+    if role in PERSONAS:
+        base += "\n\n" + style_for(role, others or [])
     return base + (LEADER.format(branch=branch) if role == "leader" else STAFF)

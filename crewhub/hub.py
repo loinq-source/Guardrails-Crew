@@ -5,6 +5,7 @@ import json
 import threading
 import time
 from pathlib import Path
+from .personas import name_of
 
 HUMAN = "human"
 LEADER = "leader"
@@ -34,7 +35,7 @@ class Hub:
 
     @staticmethod
     def _new(role: str) -> dict:
-        return {"role": role, "title": ROLE_TITLES.get(role, role), "status": "offline", "activity": "",
+        return {"role": role, "name": name_of(role), "title": ROLE_TITLES.get(role, role), "status": "offline", "activity": "",
                 "tasks": 0, "messages": 0, "cost": 0.0, "branch": None}
 
     # ------------------------------------------------------------------ sự kiện
@@ -65,7 +66,7 @@ class Hub:
             changed = (m["status"], m["activity"]) != (status, activity)
             m["status"], m["activity"] = status, activity
         if changed:
-            self.emit("status", role=role, status=status, activity=activity)
+            self.emit("status", role=role, name=m["name"], title=m["title"], status=status, activity=activity)
 
     def add_cost(self, role: str, usd: float) -> None:
         with self.lock:
@@ -100,4 +101,4 @@ class Hub:
         return ev
 
     def team_roster(self) -> str:
-        return "\n".join(f"- {r}: {m['title']}" for r, m in self.members.items() if r != LEADER)
+        return "\n".join(f"- {r}: {m['name']}, {m['title']}" for r, m in self.members.items() if r != LEADER)

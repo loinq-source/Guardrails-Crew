@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Cài Crew Hub như một ứng dụng độc lập: chép ứng dụng vào ~/.local/share/crewhub và tạo lệnh `crewhub`.
 # Không chạm vào ~/.claude hay bất kỳ dự án nào.
-#   ./install.sh                cài (hoặc cập nhật)
+#   ./install.sh                cài (hoặc cập nhật), rồi hỏi dự án + phòng ban và mở giao diện web
+#   ./install.sh --no-launch    chỉ cài
 #   ./install.sh --uninstall    gỡ
 #   curl -fsSL https://raw.githubusercontent.com/loinq-source/Guardrails-Crew/main/install.sh | bash
 set -euo pipefail
@@ -9,9 +10,9 @@ set -euo pipefail
 REPO="${CREWHUB_REPO:-https://github.com/loinq-source/Guardrails-Crew.git}"
 HOME_DIR="${CREWHUB_HOME:-$HOME/.local/share/crewhub}"
 BIN_DIR="${CREWHUB_BIN:-$HOME/.local/bin}"
-uninstall=0
+launch=1; uninstall=0
 for a in "$@"; do case "$a" in
-  --uninstall) uninstall=1 ;;
+  --no-launch) launch=0 ;; --uninstall) uninstall=1 ;;
   *) echo "Không hiểu tuỳ chọn: $a" >&2; exit 2 ;; esac; done
 
 if [ "$uninstall" = 1 ]; then
@@ -52,4 +53,15 @@ chmod +x "$BIN_DIR/crewhub"
 echo "Đã cài Crew Hub $(cat "$HOME_DIR/VERSION" 2>/dev/null || true)"
 echo "  lệnh:   $BIN_DIR/crewhub"
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Lưu ý: $BIN_DIR chưa nằm trong PATH; thêm vào ~/.zshrc: export PATH=\"$BIN_DIR:\$PATH\"" ;; esac
-echo "Dùng: cd <dự án git đã có commit> && crewhub dev   (mở giao diện web của đội)"
+echo "Lần sau dùng: cd <dự án git đã có commit> && crewhub dev"
+
+[ "$launch" = 1 ] && [ -r /dev/tty ] || exit 0
+proj=""
+if [ "$(uname)" = Darwin ]; then
+  proj="$(osascript -e 'POSIX path of (choose folder with prompt "Chọn thư mục dự án (git repo đã có commit)")' 2>/dev/null || true)"
+fi
+if [ -z "$proj" ]; then printf "Đường dẫn dự án git (Enter để bỏ qua): "; read -r proj </dev/tty || true; fi
+[ -n "$proj" ] || { echo "Bỏ qua. Khi cần: cd <dự án> && crewhub dev"; exit 0; }
+proj="${proj%/}"; proj="${proj/#\~/$HOME}"
+printf "Phòng ban (dev, product, data, support) [dev]: "; read -r dept </dev/tty || true
+exec "$BIN_DIR/crewhub" "${dept:-dev}" --project "$proj"
