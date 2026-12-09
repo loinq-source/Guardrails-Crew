@@ -14,12 +14,12 @@ Máy macOS, Linux hoặc WSL2 với các công cụ sau trong `PATH`:
 | ruff, actionlint, zizmor | kiểm tra code và workflow trước commit | Có |
 | semgrep, pre-commit | kiểm tra thêm | Nên có |
 
-Cài công cụ từ nguồn tin cậy của công ty, đừng để AI tự tải. Cài xong, chạy `doctor` (bước 3) sẽ báo còn thiếu gì.
+Lệnh cài **tự cài các công cụ còn thiếu** (gitleaks, ruff, actionlint, zizmor, semgrep, pre-commit, tmux, gh) bằng Homebrew; không có Homebrew thì dùng pipx/pip cho công cụ Python và apt/dnf cho tmux, gh. gitleaks và actionlint trên Linux không có Homebrew thì phải cài tay. Thêm `--no-tools` nếu muốn tự cài. Sau cùng `doctor` báo còn thiếu gì.
 
 ## Cài một lệnh
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.8.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.9.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
 Khi chạy, lệnh hỏi bạn chọn **một trong hai kiểu cài**:
@@ -47,17 +47,18 @@ Các tuỳ chọn có thể nối vào cuối lệnh:
 | `--leader @org/leaders` | (local) người hoặc nhóm duyệt mọi thay đổi cấu hình (ghi vào CODEOWNERS) |
 | `--admin` | cài thêm gói quản trị cho máy chạy agent (cần quyền admin) |
 | `--open-pr` | (local) tự tạo nhánh và mở Pull Request (cần `gh`) |
+| `--no-tools` | không tự cài công cụ còn thiếu |
 | `--dry-run` | chỉ xem sẽ thay đổi gì, chưa ghi gì |
 
 Lệnh luôn cài đúng một **tag** (bản đã duyệt). Nếu bản clone không đúng tag, nó từ chối chạy. Nó không tải gì khác từ mạng và không tạo hay đọc secret.
 
-Lệnh bắt đầu bằng `rm -rf ~/.gc` nên chạy lại bao nhiêu lần cũng được (lỗi "destination path already exists" sẽ không xảy ra) và là cách nâng cấp: đổi `v1.8.0` thành tag mới rồi chạy lại. Chỉ muốn chạy lại bản đã tải thì dùng thẳng `~/.gc/scripts/install --roles ...`.
+Lệnh bắt đầu bằng `rm -rf ~/.gc` nên chạy lại bao nhiêu lần cũng được (lỗi "destination path already exists" sẽ không xảy ra) và là cách nâng cấp: đổi `v1.9.0` thành tag mới rồi chạy lại. Chỉ muốn chạy lại bản đã tải thì dùng thẳng `~/.gc/scripts/install --roles ...`.
 
 Muốn gõ ngắn hơn nữa? Thêm hàm `crew` vào `~/.zshrc` một lần:
 
 ```bash
 crew() {
-  local tag="${CREW_TAG:-v1.8.0}" dir="$HOME/.guardrails-crew-$tag"
+  local tag="${CREW_TAG:-v1.9.0}" dir="$HOME/.guardrails-crew-$tag"
   [ -d "$dir" ] || git clone -q --depth 1 -b "$tag" https://github.com/loinq-source/Guardrails-Crew "$dir" || return 1
   "$dir/scripts/install" --target "$PWD" "$@"
 }

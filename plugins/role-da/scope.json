@@ -1,7 +1,6 @@
 {
   "role": "da",
   "alias": "cc-da",
-  "group": "ndv",
   "write": [
     "analytics/**"
   ],

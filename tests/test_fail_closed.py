@@ -16,11 +16,11 @@ TECH_ROLES = {
     "qa": {"hooks": {"run-related-test", "stop-if-tests-red", "qa-scope-guard"}, "skills": {"write-tests", "repro-bug", "e2e-scenario"}, "agents": {"test-writer"}},
     "devops": {"hooks": {"workflow-lint", "require-sha-pin", "block-prod-cmd"}, "skills": {"bump-action", "dockerfile-review", "incident-runbook"}, "agents": {"infra-reviewer"}},
     "security": {"hooks": {"readonly-guard"}, "skills": {"threat-model", "audit-deps", "secret-sweep"}, "agents": {"security-reviewer"}},
-    "dba": {"hooks": {"block-destructive-sql"}, "skills": {"query-review", "index-advisor", "pipeline-check"}, "agents": {"sql-reviewer"}},
+    "dba": {"hooks": {"scope-guard"}, "skills": {"query-review", "index-advisor", "pipeline-check"}, "agents": {"sql-reviewer"}},
     "lead": {"hooks": {"readonly-guard"}, "skills": {"review-pr", "architecture-review", "release-notes"}, "agents": {"code-reviewer", "plan-reviewer"}},
 }
 COMMON_HOOKS = {"guard", "secret-scan", "prompt-secret-check", "audit-log", "verify-before-commit", "continue-backlog",
-                "sensitive-read-block", "notify-leader", "config-watch", "integrity-check"}
+                "sensitive-read-block", "notify-leader", "config-watch", "integrity-check", "sql-guard"}
 
 
 def hook_commands(plugin_dir):

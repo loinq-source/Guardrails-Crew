@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from roles_data import MCP_SERVERS, ROLE_MCP, CONTEXT_SKILL_DESC, HOOK_BINDINGS, ROLES  # noqa: E402
+from roles_data import GUARD_EVENTS, MCP_SERVERS, ROLE_MCP, CONTEXT_SKILL_DESC, HOOK_BINDINGS, ROLES  # noqa: E402
 from roles_data_nocode import CONTEXT_SKILL_DESC_NOCODE, HOOK_BINDINGS_NOCODE, ROLE_MCP_NOCODE, ROLES_NOCODE  # noqa: E402
 
 HOOK_BINDINGS = {**HOOK_BINDINGS, **HOOK_BINDINGS_NOCODE}
@@ -126,7 +126,7 @@ def role_settings(r) -> str:
     for g in r["write"]:
         allow += [f"Edit({perm_glob(g)})", f"Write({perm_glob(g)})"]
     allow += [f"Bash({b})" for b in r["allow_bash"]]
-    allow += ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Edit(/QUESTIONS.md)", "Write(/QUESTIONS.md)"]
+    allow += ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(crew-dispatch consult:*)", "Edit(/QUESTIONS.md)", "Write(/QUESTIONS.md)"]
     deny = [f"Read({g})" for g in r.get("deny_read", [])]
     return j({"permissions": {"allow": allow, "deny": deny, "ask": []}})
 
@@ -136,12 +136,13 @@ def build():
     # ---- common
     common = ROOT / "plugins" / "common"
     emit(common / ".claude-plugin" / "plugin.json",
-         plugin_json("common", "Lớp chung cho mọi session: guard, secret-scan, prompt-secret-check, audit-log, verify-before-commit, continue-backlog, sensitive-read-block, notify-leader, skill verify."))
+         plugin_json("common", "Lớp chung cho mọi session: guard, secret-scan, prompt-secret-check, audit-log, verify-before-commit, continue-backlog, sensitive-read-block, sql-guard, notify-leader, skill verify."))
     emit(common / "hooks" / "hooks.json", hooks_json([
         ("SessionStart", None, "integrity-check"),
         ("UserPromptSubmit", None, "prompt-secret-check"),
         ("PreToolUse", "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|Bash", "guard"),
         ("PreToolUse", "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|Bash", "sensitive-read-block"),
+        ("PreToolUse", "Bash|mcp__.*", "sql-guard"),
         ("PreToolUse", "Bash", "verify-before-commit"),
         ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "secret-scan"),
         ("PostToolUse", ".*", "audit-log"),
@@ -168,7 +169,7 @@ def build():
                 emit(d / "hooks" / f"{h}.py", (SHARED / f"{h}.py").read_text(), True)
         emit(d / "hooks" / "hooks.json", hooks_json(entries))
         emit(d / "hooks" / "lib" / "guardlib.py", common_lib.read_text(), True)
-        scope = {"role": key, "alias": r["alias"], "group": "ndv" if key in ROLES_NOCODE else "dev", "write": r["write"], "deny_write": r["deny_write"],
+        scope = {"role": key, "alias": r["alias"], "write": r["write"], "deny_write": r["deny_write"],
                  "deny_read": r.get("deny_read", []), "deny_commands": r["deny_commands"],
                  **{k: r[k] for k in ("allow_commands", "deny_ext") if k in r}}
         emit(d / "scope.json", j(scope))
@@ -184,6 +185,24 @@ def build():
                 emit(d / "skills" / sname / f.relative_to(VENDOR / sname), f.read_text(encoding="utf-8"))
         for a in [r["agent"], *r.get("agents_extra", [])]:
             emit(d / "agents" / f"{a[0]}.md", agent_md(*a))
+    # ---- dept-leader: trưởng phòng điều phối nhân viên (không phải vai trò thường, không nằm trong 14 vai trò)
+    leader = ROOT / "plugins" / "dept-leader"
+    leader_role = {
+        "write": ["BOARD.md"],
+        "deny_read": [],
+        "allow_bash": ["crew-dispatch:*", "git merge:*", "git commit:*", "git add:*", "git push:*", "git branch:*", "git switch:*", "git worktree list",
+                       "gh pr create:*", "gh pr view:*", "gh pr list:*", "gh pr checks:*", "gh pr diff:*", "gh pr comment:*"],
+    }
+    leader_desc = "Trưởng phòng: nhận việc từ người dùng, giao cho nhân viên qua crew-dispatch, kiểm kết quả rồi mở Pull Request. Dùng qua cc-auto."
+    plugins.append({"name": "dept-leader", "source": "./plugins/dept-leader", "description": leader_desc})
+    emit(leader / ".claude-plugin" / "plugin.json", plugin_json("dept-leader", leader_desc))
+    emit(leader / "scope.json", j({"role": "dept-leader", "alias": "cc-auto", "write": leader_role["write"], "deny_write": [], "deny_read": [],
+                                   "deny_commands": [r"^(npm|pnpm|yarn)\s+publish\b|^(twine|poetry|flit|uv)\s+(upload|publish)\b|^cargo\s+publish\b",
+                                                     r"^gh\b.*\bpr\s+merge\b", r"^git\s+(-\S+\s+)*push\b.*--(follow-)?tags"]}))
+    emit(leader / "settings.json", role_settings(leader_role))
+    emit(leader / "hooks" / "hooks.json", hooks_json([("PreToolUse", GUARD_EVENTS, "scope-guard")]))
+    emit(leader / "hooks" / "scope-guard.py", (SHARED / "scope-guard.py").read_text(), True)
+    emit(leader / "hooks" / "lib" / "guardlib.py", common_lib.read_text(), True)
     # ---- crew: lệnh /crew:* cho ứng dụng (VS Code, desktop)
     crew = ROOT / "plugins" / "crew"
     aliases = {r["alias"][3:]: k for k, r in ROLES.items()}
@@ -192,13 +211,14 @@ def build():
     emit(crew / ".claude-plugin" / "plugin.json", plugin_json("crew", desc))
     emit(crew / "scripts" / "crew-tool.py", (HERE / "crew_tool.py").read_text().replace("__ROLES__", json.dumps(aliases, ensure_ascii=False)), True)
     tool = "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/crew-tool.py\""
-    allow = "Bash(python3 *crew-tool.py *)"
+    allow = 'Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)'  # đường dẫn trong lệnh có dấu ngoặc kép
 
     def crew_skill(name, description, body, hint=None):
         fm = f"---\nname: {name}\ndescription: {description}\ndisable-model-invocation: true\nallowed-tools: {allow}\n" + (f"argument-hint: {hint}\n" if hint else "") + "---\n\n"
         emit(crew / "skills" / name / "SKILL.md", fm + body + "\n\nHãy chuyển nguyên văn kết quả ở trên cho người dùng, ngắn gọn. Không chạy thêm lệnh nào khác.\n")
     crew_skill("status", "Xem guardrails-crew đã cài chưa, phiên bản nào, vai trò nào đang bật.", f"!`{tool} status`")
     crew_skill("update", "Cập nhật guardrails-crew lên tag mới nhất: /crew:update [check] [dry-run] [local|public].", f"!`{tool} update $ARGUMENTS`", "[check] [dry-run] [local|public]")
+    crew_skill("auto", "Kiểm tra điều kiện chạy agent tự động và in lệnh cc-auto cần chạy trong terminal: /crew:auto [--all|mã-phòng|vai-trò].", f"!`{tool} auto $ARGUMENTS`", "[--all|mã-phòng|vai-trò]")
     crew_skill("doctor", "Kiểm tra sức khoẻ cài đặt guardrails-crew (cần đã cài qua /crew:install).", f"!`{tool} doctor`")
     crew_skill("install", "Cài guardrails-crew: /crew:install <vai-trò,...> [local|public] [dry-run].", f"!`{tool} install $ARGUMENTS`", "<vai-trò,...> [local|public] [dry-run]")
     crew_skill("uninstall", "Gỡ guardrails-crew: /crew:uninstall [local|public] [dry-run].", f"!`{tool} uninstall $ARGUMENTS`", "[local|public] [dry-run]")

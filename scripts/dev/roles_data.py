@@ -22,7 +22,6 @@ HOOK_BINDINGS = {
     "workflow-lint": ("PostToolUse", EDIT_EVENTS, "own"),
     "require-sha-pin": ("PreToolUse", EDIT_EVENTS, "own"),
     "block-prod-cmd": ("PreToolUse", "Bash", "own"),
-    "block-destructive-sql": ("PreToolUse", "Bash|mcp__.*", "own"),
 }
 
 READ_TOOLS = "Read, Grep, Glob"
@@ -168,7 +167,7 @@ ROLES = {
     "dba": {
         "alias": "cc-db",
         "description": "Vai trò DBA/Data engineer: migration, pipeline dữ liệu. Chỉ DB dev bằng tài khoản chỉ đọc, không đụng prod.",
-        "hooks": ["scope-guard", "block-destructive-sql"],
+        "hooks": ["scope-guard"],
         "write": ["migrations/**", "dbt/**"],
         "deny_write": [],
         "deny_commands": [r"(?i)\b(prod|prd|production)\b"],

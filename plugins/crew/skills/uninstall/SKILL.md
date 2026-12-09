@@ -2,7 +2,7 @@
 name: uninstall
 description: Gỡ guardrails-crew: /crew:uninstall [local|public] [dry-run].
 disable-model-invocation: true
-allowed-tools: Bash(python3 *crew-tool.py *)
+allowed-tools: Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)
 argument-hint: [local|public] [dry-run]
 ---
 

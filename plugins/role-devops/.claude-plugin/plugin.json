@@ -1,6 +1,6 @@
 {
   "name": "role-devops",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Vai trò DevOps/SRE: workflow CI, hạ tầng, Dockerfile. Chỉ xem trước thay đổi hạ tầng, không áp dụng.",
   "author": {
     "name": "guardrails-crew"

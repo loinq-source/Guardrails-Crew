@@ -13,6 +13,7 @@ Dưới đây là phần áp dụng cho **mọi** vai trò. Quyền riêng từn
 | Mạng | Tải rồi chạy script lạ (`curl ... \| sh`, `bash <(curl ...)`) |
 | Môi trường | In toàn bộ biến môi trường (`env`, `printenv`, `export -p`) |
 | Git và GitHub | Push lên `main`/`master`/`release`/`develop`; chế độ tự động chỉ được push `agent/*`; `gh pr merge` (người bấm merge là leader) |
+| Database | Truy vấn phá huỷ qua client (psql, mysql, sqlite3, mongosh, redis-cli, kể cả `docker exec`/`kubectl exec`) hoặc MCP có trường `query`/`sql`: `DROP`, `TRUNCATE`, `DELETE`/`UPDATE` không `WHERE` hoặc `WHERE` luôn đúng (`1=1`, `true`, `IS NOT NULL`), `GRANT`/`REVOKE`/`ALTER ROLE`, `COPY ... PROGRAM`, đọc file từ phía DB, `FLUSHALL`, `deleteMany({})`; kết nối DB có chữ prod |
 | Tự gỡ luật | Sửa hay xoá hook, đặt biến `GUARDRAILS_*`, `pre-commit uninstall` |
 
 ## Cổng kiểm tra trước commit

@@ -2,7 +2,7 @@
 name: install
 description: Cài guardrails-crew: /crew:install <vai-trò,...> [local|public] [dry-run].
 disable-model-invocation: true
-allowed-tools: Bash(python3 *crew-tool.py *)
+allowed-tools: Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)
 argument-hint: <vai-trò,...> [local|public] [dry-run]
 ---
 

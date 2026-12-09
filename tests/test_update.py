@@ -1,5 +1,7 @@
 """scripts/update: tìm tag mới nhất, cập nhật đúng chỗ đã cài, không hạ bản, bỏ qua tag lạ."""
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,7 +28,11 @@ class UpdateTest(unittest.TestCase):
         cls.remote = base / "remote"
         # bản "phát hành" 9.9.9 làm từ chính repo này, kèm vài tag không hợp lệ phải bị bỏ qua
         git("clone", "-q", str(ROOT), str(cls.remote), cwd=base)
+        for d in ("scripts", "plugins"):  # bản "phát hành" mang cả phần đang sửa chưa commit, để test đúng mã hiện tại
+            shutil.copytree(ROOT / d, cls.remote / d, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(ROOT / "departments.json", cls.remote / "departments.json")
         (cls.remote / "VERSION").write_text("9.9.9\n")
+        git("add", "-A", cwd=cls.remote)
         git("commit", "-qam", "bump", cwd=cls.remote)
         for t in ("v9.9.9", "v10.0.0-rc1", "latest", "v9.9"):
             git("tag", t, cwd=cls.remote)
@@ -88,6 +94,23 @@ class UpdateTest(unittest.TestCase):
         lock = json.loads((proj / ".claude" / "crew.lock.json").read_text())
         self.assertEqual((lock["version"], lock["roles"]), ("9.9.9", ["ba"]))
         self.assertTrue((proj / "QUESTIONS.md").exists())
+
+    def test_registers_app_commands_from_final_path_not_temp_dir(self):
+        proj = self.home / "proj"
+        proj.mkdir()
+        git("init", "-q", cwd=proj)
+        py(INSTALL, "--scope", "local", "--roles", "ba", "--target", str(proj), "--dev", "--home", str(self.home))
+        log = self.home / "claude.log"
+        fake = self.home / "fake-claude"
+        fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+        fake.chmod(0o755)
+        r = subprocess.run([sys.executable, str(UPDATE), "--scope", "local", "--home", str(self.home), "--target", str(proj), "--repo", self.url],
+                           capture_output=True, text=True, env={**os.environ, "CLAUDE_BIN": str(fake)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(log.exists(), r.stdout + r.stderr)
+        calls = log.read_text().splitlines()
+        self.assertIn(f"plugin marketplace add {self.home.resolve()}/.gc", calls)
+        self.assertFalse(any(".gc.new" in c for c in calls), calls)
 
     def test_never_downgrades(self):
         self.install_public()

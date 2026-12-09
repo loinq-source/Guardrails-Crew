@@ -6,6 +6,7 @@
   crew-tool.py install <roles> [local|public] [dry-run]
   crew-tool.py uninstall [local|public] [dry-run]
   crew-tool.py update [check|dry-run] [local|public]   cập nhật lên tag mới nhất
+  crew-tool.py auto [--all|<vai-trò>|<mã-phòng>]   kiểm tra điều kiện, liệt kê phòng ban, in lệnh cc-auto cần chạy trong terminal
   crew-tool.py doctor
 
 Chỉ chạy khi người dùng gõ lệnh /crew:* (skill có disable-model-invocation). Không đọc secret.
@@ -169,6 +170,55 @@ def cmd_update(project: Path, home: Path, args: list[str]) -> int:
     return run(cmd)
 
 
+def managed_installed(override: str | None) -> bool:
+    base = Path(override) if override else Path("/Library/Application Support/ClaudeCode" if sys.platform == "darwin" else "/etc/claude-code")
+    return (base / "managed-settings.json").exists()
+
+
+def cmd_auto(project: Path, args: list[str], managed: str | None) -> int:
+    """Ứng dụng không mở được phiên Claude Code mới, nên chỉ kiểm điều kiện và in đúng lệnh cc-auto để chạy trong terminal."""
+    if len(args) > 1 or (args and not re.fullmatch(r"--all|[a-z][a-z-]{1,24}", args[0])):
+        print("Cú pháp: /crew:auto [--all|<mã-phòng>|<vai-trò>]", file=sys.stderr)
+        return 2
+    target = args[0] if args else ""
+    lock = load(project / ".claude" / "crew.lock.json")
+    installed = lock.get("roles", [])
+    depts = load(project / ".claude" / "crew" / "departments.json")
+    avail = {s: [m for m in d.get("members", []) if m in installed] for s, d in depts.items()}
+    avail = {s: m for s, m in avail.items() if m}
+    dept = target if target in depts else ""
+    role = ROLES.get(target, target) if target and not target.startswith("--") and not dept else ""
+    todo = 0
+    tasks = project / "TASKS.md"
+    if tasks.is_file():
+        todo = len(re.findall(r"^\s*- \[ \]", tasks.read_text(errors="replace"), re.M))
+    all_depts = target == "--all"
+    dirty = subprocess.run(["git", "-C", str(project), "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
+    checks = [
+        (bool(lock) and lock.get("scope") != "user", "đã cài local (.claude/crew.lock.json); cc-auto không có ở bản public"),
+        (bool(role) <= (role in installed), f"vai trò {role or '(không chọn)'} đã cài" if role else "không chọn vai trò"),
+        (not dept or dept in avail, f"phòng {dept} có nhân viên đã cài: {', '.join(avail.get(dept, [])) or 'không có'}" if dept else "chưa chọn phòng cụ thể"),
+        (bool(avail), "có ít nhất một phòng ban đã cài nhân viên"),
+        (todo > 0, f"TASKS.md có {todo} việc `- [ ]`" if todo else "TASKS.md chưa có việc `- [ ]` nào (leader ghi mỗi việc một dòng)"),
+        (managed_installed(managed), "đã cài gói quản trị (sudo ~/.gc/scripts/install-managed)"),
+        (not all_depts or subprocess.run(["sh", "-c", "command -v tmux"], capture_output=True).returncode == 0, "có tmux (cần khi mở nhiều phòng cùng lúc)"),
+    ]
+    for ok, text in checks:
+        print(("[ĐẠT] " if ok else "[THIẾU] ") + text)
+    if dirty:
+        print("[LƯU Ý] cây làm việc còn thay đổi chưa commit; cc-auto tạo worktree mới từ commit hiện tại, nên commit hoặc stash trước")
+    if avail:
+        print("\nPhòng ban đã cài (mỗi phòng một trưởng phòng; trưởng phòng nhận việc, giao nhân viên, kiểm, mở PR cho bạn duyệt):")
+        for s, m in avail.items():
+            print(f"  {s} ({depts[s].get('name', s)}): {', '.join(m)}")
+    if all(ok for ok, _ in checks):
+        print("\nMở terminal, đứng trong dự án và chạy:\n  cc-auto" + (f" {target}" if target else "   (sẽ hỏi chọn phòng ban)"))
+        print("Chỉ chạy trên máy hoặc container dành riêng, bằng user không phải root (xem docs/usage.md). Lệnh này không tự mở agent từ khung chat.")
+    else:
+        print("\nChưa đủ điều kiện để chạy cc-auto; xử lý các mục [THIẾU] ở trên rồi chạy lại /crew:auto.")
+    return 0
+
+
 def cmd_doctor(project: Path, home: Path) -> int:
     script = gc_dir(home) / "scripts" / "doctor"
     if not script.exists():
@@ -181,6 +231,7 @@ def cmd_doctor(project: Path, home: Path) -> int:
 def main() -> int:
     project = Path(opt("--project") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
     home = Path(opt("--home") or Path.home()).resolve()
+    managed = opt("--managed")  # chỉ dùng cho test
     argv = sys.argv[1:]
     if not argv:
         print(__doc__)
@@ -196,6 +247,8 @@ def main() -> int:
         return cmd_uninstall(project, home, rest)
     if cmd == "update":
         return cmd_update(project, home, rest)
+    if cmd == "auto":
+        return cmd_auto(project, rest, managed)
     if cmd == "doctor":
         return cmd_doctor(project, home)
     print(__doc__)

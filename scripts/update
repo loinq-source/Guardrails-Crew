@@ -109,6 +109,7 @@ def main() -> int:
         cmd = [sys.executable, str(new / "scripts" / "install"), "--scope", f["scope"], "--roles", ",".join(f["roles"])]
         if f["scope"] == "local":
             cmd += ["--target", str(target)]
+        cmd += ["--no-app"]  # đăng ký lệnh trong ứng dụng sau khi bản mới đã nằm đúng chỗ (~/.gc)
         if a.home:
             cmd += ["--home", a.home]
         if run(cmd):
@@ -117,6 +118,8 @@ def main() -> int:
     if gc.exists():
         shutil.rmtree(gc)
     new.rename(gc)
+    app = [sys.executable, str(gc / "scripts" / "install"), "--app-only"] + (["--home", a.home] if a.home else [])
+    run(app)  # lỗi ở bước này không làm hỏng bản đã cập nhật
     print(f"\nXong. Đã cập nhật lên {latest}; bản tải mới ở {gc}.")
     return 0
 

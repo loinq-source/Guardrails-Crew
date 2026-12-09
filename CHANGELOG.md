@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.9.0
+
+- Siết hook sau rà soát: chặn `gh pr merge` kể cả khi có cờ toàn cục (`gh -R o/r pr merge`) và `gh api .../pulls/N/merge`; `git push --follow-tags` bị chặn với trưởng phòng; `sql-guard` quét cả thân khối `$$...$$`, chuỗi sau `EXECUTE` và không bị `'--'` trong chuỗi che; chỉ quét công cụ MCP của database. `crew-dispatch run` từ chối nhân viên ngoài phòng của leader; `consult` dùng được cả với nhân viên của leader được nhờ; `cc-auto --all` chạy được từ trong tmux; gỡ cài đặt xoá cả `crew-dispatch`; lỗi cài gói quản trị chỉ cảnh báo, vẫn tạo lệnh `cc-*`.
+
+- Phòng ban: nhân viên cùng phòng hỏi nhau qua `crew-dispatch consult` (chỉ trả lời, chỉ trong phòng, không hỏi nối tiếp). Leader trả việc không đạt cho nhân viên làm lại (2 vòng); vẫn không đạt thì đề xuất phương án khác và nhân viên làm lại từ đầu (tối đa 2 phương án mới), rồi gửi kết quả tốt nhất kèm BOARD.md cho người dùng.
+- Lệnh cài tự cài công cụ còn thiếu (gitleaks, ruff, actionlint, zizmor, semgrep, pre-commit, tmux, gh) bằng Homebrew, hoặc pipx/pip và apt/dnf; `--no-tools` để bỏ qua. Câu hỏi cài gói quản trị đổi mặc định thành Y.
+- `cc-auto <mã-phòng>` hỏi mở bằng ứng dụng Claude (mặc định) hay terminal; `--app`/`--terminal` chọn sẵn. Bản app tạo worktree riêng và mở `claude://code/new` với chỉ dẫn trưởng phòng điền sẵn (ứng dụng không cho tạo dự án/nhiều session bằng liên kết; chưa thử trên ứng dụng thật).
+- Sửa lỗi: mẫu quyền `allowed-tools` của các skill `/crew:*` không khớp lệnh có dấu `"` quanh đường dẫn nên bị đòi xác nhận và không chạy được trong ứng dụng.
+- `cc-auto`: bỏ `--dev` và `--ndv` (gõ sẽ báo lỗi); chọn thẳng phòng bằng `cc-auto <mã-phòng>`, `cc-auto --all` mở mỗi phòng ban đã cài một session trưởng phòng riêng (tmux). Trường `group` trong `scope.json` được bỏ.
+- Phòng ban và trưởng phòng: `cc-auto` (không đối số, trên terminal) hỏi chọn phòng ban rồi mở trưởng phòng; `cc-auto <mã-phòng>` chọn thẳng. Trưởng phòng nhận task, giao nhân viên qua `crew-dispatch run` (mỗi nhân viên một worktree riêng, đúng quyền vai trò), kiểm kết quả, mở Pull Request để người dùng duyệt; các trưởng phòng trao đổi với nhau qua `crew-dispatch ask` (một cấp). Có `departments.json` (4 phòng) và plugin `dept-leader`. Xem `docs/departments.md`; chưa thử trên Claude Code thật.
+
+- Sửa lỗi: sau `update`, danh mục `guardrails-crew` trong Claude Code bị trỏ vào thư mục tạm `~/.gc.new` (đã bị đổi tên) nên plugin `crew` báo `failed to load` và lệnh `/crew:*` không hiện. Giờ `update` chỉ đăng ký sau khi bản mới nằm đúng ở `~/.gc`, và tự đăng ký lại nếu danh mục đang trỏ sai chỗ.
+
+- `/crew:auto` trong ứng dụng: kiểm tra điều kiện chạy agent tự động và in lệnh `cc-auto` cần chạy trong terminal (không tự mở agent từ khung chat).
+- `sql-guard` được nối vào hook chung ngay trong bản sinh (`build-roles.py`), không chỉ là file rời.
+
+- Hook chung `sql-guard` cho **mọi** vai trò (trước đây chỉ vai trò DBA): chặn `DROP` mọi loại, `TRUNCATE`, `DELETE`/`UPDATE` không `WHERE` hoặc `WHERE` luôn đúng (`1=1`, `true`, `IS NOT NULL`), `GRANT`/`REVOKE`/`ALTER ROLE`, `COPY ... PROGRAM`, đọc/ghi file từ phía DB, `FLUSHALL`, MongoDB `deleteMany({})`/`drop()`; nhận cả lệnh bọc `docker exec`/`kubectl exec`, client mongosh/redis-cli. Hook `block-destructive-sql` của vai trò DBA được gỡ vì trùng.
+
 ## 1.8.0
 
 - `scripts/install` và `scripts/update` tự đăng ký danh mục `guardrails-crew` (từ bản clone đúng tag) và cài plugin `crew` qua `claude plugin`, để lệnh `/crew:*` hiện trong ứng dụng mà không cần gõ `/plugin ...` tay. Trên terminal hỏi `[Y/n]` (Enter là đồng ý); không có người ngồi máy thì làm luôn; `--no-app` để bỏ qua. Chỉ cài plugin `crew`; plugin vai trò vẫn do `/crew:<vai trò>` bật cho từng dự án.

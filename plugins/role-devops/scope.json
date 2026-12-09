@@ -1,7 +1,6 @@
 {
   "role": "devops",
   "alias": "cc-ops",
-  "group": "dev",
   "write": [
     ".github/**",
     "infra/**",

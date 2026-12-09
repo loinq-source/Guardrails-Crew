@@ -1,7 +1,6 @@
 {
   "role": "qa",
   "alias": "cc-qa",
-  "group": "dev",
   "write": [
     "tests/**",
     "e2e/**",

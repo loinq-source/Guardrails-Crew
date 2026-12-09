@@ -97,6 +97,7 @@ class SetupFlowTests(unittest.TestCase):
         self.assertEqual(un.returncode, 0, un.stderr)
         self.assertFalse(Path(self.root, ".claude/crew").exists())
         self.assertFalse(Path(self.root, ".claude/bin/cc-be").exists())
+        self.assertFalse(Path(self.root, ".claude/bin/crew-dispatch").exists())
         settings = json.loads(Path(self.root, ".claude/settings.json").read_text())
         self.assertEqual(settings["permissions"]["deny"], ["Bash(foo:*)"])
         self.assertEqual([h["command"] for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]], ["echo mine"])
@@ -156,37 +157,93 @@ class SetupFlowTests(unittest.TestCase):
         log = root / "tmux.log"
         log.unlink(missing_ok=True)
         fake = root / "fake-tmux"
-        fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+        fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\necho "TMUXENV=$TMUX" >> "{log}.env"\n')
         fake.chmod(0o755)
-        env = {**os.environ, "TMUX_BIN": str(fake), "CC_AUTO_STAGGER": "0"}
+        env = {**os.environ, "TMUX_BIN": str(fake), "CC_AUTO_STAGGER": "0", "TMUX": "/tmp/tmux-1/default,1,0"}  # chạy từ trong một phiên tmux
         res = subprocess.run([str(root / ".claude" / "bin" / "cc-auto"), *args], capture_output=True, text=True, env=env, cwd=root)
         return res, log.read_text().splitlines() if log.exists() else []
 
-    def test_cc_auto_groups_open_one_session_per_role(self):
-        res, calls = self._cc_auto("--dev")
+    def test_cc_auto_all_opens_one_window_per_department(self):
+        res, calls = self._cc_auto("--all")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual([c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()], ["backend", "qa"])
+        names = [c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()]
+        self.assertEqual(names, ["ky-thuat", "san-pham"])
         self.assertTrue(all("cc-auto" in c for c in calls[:2]))
         self.assertTrue(calls[-1].startswith("attach"))
-        res, calls = self._cc_auto("--ndv")
-        self.assertEqual([c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()], ["ba"])
-        res, calls = self._cc_auto("--all")
-        self.assertEqual([c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()], ["backend", "qa", "ba"])
+        self.assertEqual(set((Path(self.root) / "tmux.log.env").read_text().split()), {"TMUXENV=/tmp/tmux-1/default,1,0"})  # không ghi đè biến TMUX
 
-    def test_cc_auto_group_needs_tmux_and_installed_roles(self):
+    def test_cc_auto_rejects_removed_group_flags(self):
+        for flag in ("--dev", "--ndv"):
+            res, _ = self._cc_auto(flag)
+            self.assertEqual(res.returncode, 2, flag)
+            self.assertIn("--all", res.stderr)
+
+    def test_cc_auto_department_menu_launches_leader_with_prompt_and_plugin(self):
+        self.assertEqual(self.setup("--roles", "backend,qa,ba").returncode, 0)
+        root = Path(self.root)
+        doctor = root / ".claude" / "crew" / "scripts" / "doctor"
+        unlock(doctor)
+        doctor.write_text("raise SystemExit(0)\n")
+        log = root / "claude.log"
+        fake = root / "fake-claude"
+        fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\necho "DEPT=$CREW_DEPT RUN=$CREW_RUN AUTO=$GUARDRAILS_AUTO" >> "{log}"\n')
+        fake.chmod(0o755)
+        env = {**os.environ, "CLAUDE_BIN": str(fake)}
+        auto = str(root / ".claude" / "bin" / "cc-auto")
+        res = subprocess.run([auto, "san-pham"], capture_output=True, text=True, env=env, cwd=root)  # chọn thẳng mã phòng
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = log.read_text()
+        self.assertIn("--plugin-dir", out)
+        self.assertIn("dept-leader", out)
+        self.assertIn("--append-system-prompt", out)
+        self.assertIn("TRƯỞNG PHÒNG Sản phẩm", out)
+        self.assertIn("DEPT=san-pham", out)
+        self.assertIn("AUTO=1", out)
+        log.unlink()
+        res = subprocess.run([auto, "backend"], capture_output=True, text=True, env=env, cwd=root)  # mã vai trò vẫn chạy kiểu cũ
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("role-backend", log.read_text())
+        self.assertNotIn("dept-leader", log.read_text())
+
+    def test_cc_auto_department_app_mode_opens_deep_link_in_new_worktree(self):
+        import urllib.parse
+        self.assertEqual(self.setup("--roles", "backend,qa,ba").returncode, 0)
+        root = Path(self.root)
+        doctor = root / ".claude" / "crew" / "scripts" / "doctor"
+        unlock(doctor)
+        doctor.write_text("raise SystemExit(0)\n")
+        log = root / "open.log"
+        fake = root / "fake-open"
+        fake.write_text(f'#!/bin/sh\necho "$1" >> "{log}"\n')
+        fake.chmod(0o755)
+        env = {**os.environ, "OPEN_BIN": str(fake)}
+        auto = str(root / ".claude" / "bin" / "cc-auto")
+        res = subprocess.run([auto, "ky-thuat", "--app"], capture_output=True, text=True, env=env, cwd=root, stdin=subprocess.DEVNULL)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        url = log.read_text().strip()
+        self.assertTrue(url.startswith("claude://code/new?folder="), url)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        folder = Path(q["folder"][0])
+        self.assertIn("auto-ky-thuat-", folder.name)
+        self.assertTrue(folder.is_dir())
+        self.assertIn("TRƯỞNG PHÒNG Kỹ thuật", q["q"][0])
+        self.assertLess(len(q["q"][0]), 14000)
+        local = json.loads((folder / ".claude" / "settings.local.json").read_text())
+        self.assertEqual(local["env"]["GUARDRAILS_AUTO"], "1")
+        self.assertEqual(local["env"]["CREW_DEPT"], "ky-thuat")
+        res = subprocess.run([auto, "--all", "--app"], capture_output=True, text=True, env=env, cwd=root, stdin=subprocess.DEVNULL)
+        self.assertEqual(res.returncode, 2)
+
+    def test_cc_auto_all_needs_tmux(self):
         self.assertEqual(self.setup("--roles", "backend").returncode, 0)
         root = Path(self.root)
         doctor = root / ".claude" / "crew" / "scripts" / "doctor"
         unlock(doctor)
         doctor.write_text("raise SystemExit(0)\n")
-        run_auto = lambda *a, **e: subprocess.run([str(root / ".claude" / "bin" / "cc-auto"), *a], capture_output=True, text=True,
-                                                  env={**os.environ, **e}, cwd=root)
-        res = run_auto("--ndv")
+        res = subprocess.run([str(root / ".claude" / "bin" / "cc-auto"), "--all"], capture_output=True, text=True,
+                             env={**os.environ, "TMUX_BIN": "khong-co-tmux-nay"}, cwd=root)
         self.assertNotEqual(res.returncode, 0)
-        self.assertIn("không có vai trò", res.stderr)
-        res = run_auto("--dev", TMUX_BIN="khong-co-tmux-nay")
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("cần tmux", res.stderr)
+        self.assertIn("tmux", res.stderr)
 
     def test_setup_never_touches_secrets(self):
         Path(self.root, ".env").write_text("TOKEN=real-looking-value\n")

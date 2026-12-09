@@ -1,0 +1,14 @@
+{
+  "role": "dept-leader",
+  "alias": "cc-auto",
+  "write": [
+    "BOARD.md"
+  ],
+  "deny_write": [],
+  "deny_read": [],
+  "deny_commands": [
+    "^(npm|pnpm|yarn)\\s+publish\\b|^(twine|poetry|flit|uv)\\s+(upload|publish)\\b|^cargo\\s+publish\\b",
+    "^gh\\b.*\\bpr\\s+merge\\b",
+    "^git\\s+(-\\S+\\s+)*push\\b.*--(follow-)?tags"
+  ]
+}

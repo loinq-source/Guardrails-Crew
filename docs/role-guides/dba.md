@@ -49,7 +49,7 @@ Subagent = AI phụ chạy riêng một việc. `sql-reviewer` đọc code và t
 
 Hook = bước kiểm tra tự động chạy trước hoặc sau khi AI làm việc.
 - `scope-guard`: chặn ghi ngoài `migrations/`, `dbt/` và chặn lệnh bị cấm (có chữ prod).
-- `block-destructive-sql`: trước khi chạy truy vấn (kể cả qua MCP), chặn xoá bảng hay dữ liệu, `DELETE`/`UPDATE` không có `WHERE`, xoá cột.
+- Chặn SQL phá huỷ (xoá bảng, `DELETE`/`UPDATE` không `WHERE`, đổi quyền...) do hook chung `sql-guard` lo cho mọi vai trò, xem [AI bị chặn những gì](../blocked.md).
 
 Hook chung (guard, secret-scan, audit-log, verify-before-commit...) luôn chạy thêm. Hook lỗi hoặc bị xoá thì thao tác vẫn bị chặn.
 

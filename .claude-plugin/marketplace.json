@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Guardrails và vai trò cho Claude Code",
-    "version": "1.8.0"
+    "version": "1.9.0"
   },
   "plugins": [
     {
@@ -82,6 +82,11 @@
       "name": "role-cs",
       "source": "./plugins/role-cs",
       "description": "Vai trò Support / CS: phân loại ticket, tra lỗi đã biết, soạn câu trả lời. Không ghi repo; dữ liệu cá nhân bị che."
+    },
+    {
+      "name": "dept-leader",
+      "source": "./plugins/dept-leader",
+      "description": "Trưởng phòng: nhận việc từ người dùng, giao cho nhân viên qua crew-dispatch, kiểm kết quả rồi mở Pull Request. Dùng qua cc-auto."
     },
     {
       "name": "crew",

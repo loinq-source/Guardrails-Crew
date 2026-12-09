@@ -10,6 +10,7 @@ H = PLUGINS / "common" / "hooks"
 SECRET_SCAN, PROMPT = H / "secret-scan.py", H / "prompt-secret-check.py"
 AUDIT, BACKLOG, NOTIFY = H / "audit-log.py", H / "continue-backlog.py", H / "notify-leader.py"
 CONFIG, INTEGRITY, VBC = H / "config-watch.py", H / "integrity-check.py", H / "verify-before-commit.py"
+SQL = H / "sql-guard.py"
 
 
 def fake_aws():
@@ -173,6 +174,54 @@ class IntegrityTests(HookCase):
 FAKE_OK = {"verify": {"backend_lint": [["true"]], "backend_test": [["true"]], "frontend_lint": [["true"]],
                       "frontend_test": [["true"]], "workflow_lint": [["true"]]}}
 FAKE_RED = {"verify": {k: [["false"]] for k in FAKE_OK["verify"]}}
+
+
+class SqlGuardTests(HookCase):
+    BAD = ["DROP TABLE users", "drop database app", "DROP SCHEMA public CASCADE", "DROP USER bob", "DROP INDEX i", "drop if exists t",
+           "TRUNCATE users", "truncate table a", "DELETE FROM users", "delete from users;", "UPDATE users SET a = 1",
+           "DELETE FROM users WHERE 1=1", "delete from users where true", "DELETE FROM users WHERE 'a'='a'",
+           "DELETE FROM users WHERE id > 0 OR 1=1", "DELETE FROM users WHERE id IS NOT NULL", "UPDATE u SET a=1 WHERE (1=1)",
+           "ALTER TABLE users DROP COLUMN email", "GRANT ALL ON users TO bob", "REVOKE SELECT ON users FROM bob", "ALTER ROLE a SUPERUSER",
+           "COPY t FROM PROGRAM 'id'", "select pg_read_file('/etc/passwd')", "select 1; delete from t", "/* where */ delete from t",
+           "-- where\nDELETE FROM t", "SELECT '--'; DROP TABLE t", "DO $$ BEGIN DROP TABLE t; END $$",
+           "DO $$ BEGIN EXECUTE 'DROP TABLE t'; END $$", "DELETE FROM t -- where x", "FLUSHALL", "db.users.deleteMany({})", "db.users.drop()", "db.dropDatabase()"]
+    GOOD = ["SELECT * FROM users LIMIT 5", "DELETE FROM users WHERE id = 1", "UPDATE users SET a=1 WHERE id=2", "EXPLAIN SELECT 1",
+            "ALTER TABLE users ADD COLUMN x int", "select 'drop table x'", "CREATE INDEX i ON t(a)", "SELECT 1 WHERE 1=1",
+            "insert into t values (1) on conflict (id) do update set a=1", "db.users.deleteMany({status: 'x'})", "db.users.find({})"]
+
+    def test_blocks_destructive_for_every_client_and_mcp(self):
+        for sql in self.BAD:
+            self.assertBlocked(self.run_hook(SQL, bash(f"psql -h localhost -c \"{sql}\"")), sql)
+            self.assertBlocked(self.run_hook(SQL, tool("mcp__pg__query", query=sql)), "mcp " + sql)
+
+    def test_scans_only_database_mcp_tools(self):
+        self.assertBlocked(self.run_hook(SQL, tool("mcp__supabase__execute_sql", query="DROP TABLE t")))
+        for name in ("mcp__claude_ai_Notion__search", "mcp__claude_ai_Claude_Docs__query", "mcp__jira__search_issues"):
+            self.assertAllowed(self.run_hook(SQL, tool(name, query="how to drop table in postgres")), name)
+
+    def test_blocks_wrapped_clients(self):
+        for cmd in ['docker exec db psql -U app -c "DELETE FROM users"', 'kubectl exec pod -- psql -c "DROP TABLE t"',
+                    'mysql -e "TRUNCATE users"', 'sqlite3 app.db "DELETE FROM users"', "mongosh --eval 'db.users.deleteMany({})'",
+                    "redis-cli FLUSHALL", 'echo x | psql -c "UPDATE users SET a=1"']:
+            self.assertBlocked(self.run_hook(SQL, bash(cmd)), cmd)
+
+    def test_allows_safe_and_unrelated(self):
+        for sql in self.GOOD:
+            self.assertAllowed(self.run_hook(SQL, bash(f"psql -h localhost -c \"{sql}\"")), sql)
+        for cmd in ["ls -la", 'git commit -m "delete from users"', "echo drop table x", "alembic upgrade head"]:
+            self.assertAllowed(self.run_hook(SQL, bash(cmd)), cmd)
+        self.assertAllowed(self.run_hook(SQL, tool("Read", file_path="x")))
+
+    def test_reads_sql_file_given_to_client(self):
+        self.write("dump.sql", "DROP TABLE users;\n")
+        self.assertBlocked(self.run_hook(SQL, bash("psql -h localhost -f dump.sql")))
+        self.assertBlocked(self.run_hook(SQL, bash("psql -h localhost < dump.sql")))
+        self.write("ok.sql", "SELECT 1;\n")
+        self.assertAllowed(self.run_hook(SQL, bash("psql -h localhost -f ok.sql")))
+
+    def test_prod_connection_blocked(self):
+        self.assertBlocked(self.run_hook(SQL, bash("psql -h prod-db.internal -c 'select 1'")))
+        self.assertBlocked(self.run_hook(SQL, bash("psql postgres://u@db/production -c 'select 1'")))
 
 
 class VerifyBeforeCommitTests(HookCase):

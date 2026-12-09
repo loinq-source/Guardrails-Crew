@@ -1,7 +1,6 @@
 {
   "role": "mobile",
   "alias": "cc-mb",
-  "group": "dev",
   "write": [
     "mobile/**"
   ],

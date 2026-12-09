@@ -665,10 +665,20 @@ def _segment_problem(seg: str, root: str, cwd: str, depth: int):
                 return ("cấm bỏ qua hook commit bằng biến môi trường (SKIP/HUSKY)", True)
         elif sub == "config" and any("hookspath" in a.lower() for a in gargs):
             return ("cấm đổi core.hooksPath (vô hiệu hoá git hook)", True)
-    if head == "gh" and len(args) >= 2:
-        if args[0] == "pr" and args[1] == "merge":
+    if head == "gh":
+        ghpos, skip = [], False
+        for a in args:  # bỏ cờ toàn cục đứng trước lệnh con: gh -R owner/repo pr merge
+            if skip:
+                skip = False
+            elif a in ("-R", "--repo", "--hostname"):
+                skip = True
+            elif not a.startswith("-"):
+                ghpos.append(a)
+        if ghpos[:2] == ["pr", "merge"]:
             return ("cấm merge Pull Request (leader là người bấm merge)", False)
-        if args[0] == "repo" and args[1] in ("delete", "archive"):
+        if ghpos[:1] == ["api"] and any(re.search(r"/pulls/[^/\s]+/merge\b", a) for a in args):
+            return ("cấm merge Pull Request qua gh api", False)
+        if ghpos[:2] in (["repo", "delete"], ["repo", "archive"]):
             return ("cấm xoá hoặc lưu trữ repo", False)
     if head == "pre-commit" and args and args[0] in ("uninstall", "clean"):
         return ("cấm gỡ pre-commit", True)

@@ -25,6 +25,23 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertIn("đúng một tag", r.stderr)
 
+    def test_tools_only_installs_every_missing_tool_with_homebrew(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "brew.log"
+            brew = Path(d) / "bin" / "brew"
+            brew.parent.mkdir()
+            brew.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+            brew.chmod(0o755)
+            (brew.parent / "git").symlink_to(shutil.which("git"))  # install tự gọi git để biết tag
+            r = subprocess.run([sys.executable, str(INSTALL), "--tools-only", "--dev"], capture_output=True, text=True,
+                               env={**os.environ, "PATH": str(brew.parent)})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(log.read_text().split(), ["install", "gitleaks", "ruff", "actionlint", "zizmor", "semgrep", "pre-commit", "tmux", "gh"])
+            dry = subprocess.run([sys.executable, str(INSTALL), "--tools-only", "--dev", "--dry-run"], capture_output=True, text=True,
+                                 env={**os.environ, "PATH": str(brew.parent)})
+            self.assertIn("dry-run", dry.stdout)
+            self.assertEqual(len(log.read_text().splitlines()), 1)  # dry-run không gọi brew
+
     def test_requires_roles(self):
         self.assertNotEqual(run([]).returncode, 0)
 
@@ -82,6 +99,19 @@ class InstallTest(unittest.TestCase):
             self.assertIn("plugin install crew@guardrails-crew --scope user", calls)
             self.assertIn("/crew:*", r.stdout)
             self.assertFalse(any("role-" in c or "common" in c for c in calls))  # chỉ bật lệnh, không bật hook vai trò cho mọi dự án
+
+    def test_stale_marketplace_source_is_replaced_and_app_only_flag_works(self):
+        with tempfile.TemporaryDirectory() as home:
+            log = Path(home) / "claude.log"
+            fake = Path(home) / "fake-claude"
+            fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n[ "$*" = "plugin marketplace list" ] && echo "  guardrails-crew\n    Source: Folder (/da/bi/xoa/.gc.new)"\nexit 0\n')
+            fake.chmod(0o755)
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--app-only", "--dev", "--home", home],
+                               capture_output=True, text=True, env={**os.environ, "CLAUDE_BIN": str(fake)})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            calls = log.read_text().splitlines()
+            self.assertLess(calls.index("plugin marketplace remove guardrails-crew"), calls.index(f"plugin marketplace add {ROOT}"))
+            self.assertIn("plugin install crew@guardrails-crew --scope user", calls)
 
     def test_no_app_flag_skips_registration(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:

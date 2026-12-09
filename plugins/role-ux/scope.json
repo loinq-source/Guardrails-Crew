@@ -1,7 +1,6 @@
 {
   "role": "ux",
   "alias": "cc-ux",
-  "group": "ndv",
   "write": [
     "frontend/src/styles/**",
     "design/**"

@@ -41,14 +41,14 @@ Agent tự lấy việc trong `TASKS.md`, làm, commit và mở Pull Request. Ch
 2. Mở session tự động:
 
    ```bash
-   cc-auto            # chỉ lớp bảo vệ chung
+   cc-auto            # trên terminal: hỏi chọn phòng ban, mở trưởng phòng (xem docs/departments.md)
+   cc-auto ky-thuat   # chọn thẳng phòng (ky-thuat, san-pham, du-lieu, tai-lieu)
    cc-auto backend    # kèm vai trò backend
-   cc-auto --all      # mỗi vai trò đã cài một session riêng
-   cc-auto --dev      # chỉ các vai trò viết code (backend, frontend, mobile, qa, devops, security, dba, lead)
-   cc-auto --ndv      # chỉ các vai trò không viết code (ba, ux, da, doc, pm, cs)
+   cc-auto ky-thuat --app        # mở bằng ứng dụng Claude (hoặc --terminal); không ghi thì hỏi, mặc định app
+   cc-auto --all      # mở TẤT CẢ phòng ban đã cài, mỗi phòng một session trưởng phòng riêng (cần tmux)
    ```
 
-   Với `--all`, `--dev`, `--ndv`, mỗi vai trò đã cài (trong `crew.lock.json`) được mở trong **một cửa sổ tmux riêng** và một worktree riêng `auto-<vai-trò>-<ngày-giờ>`; quyền của từng agent vẫn chỉ là quyền của vai trò đó, không gộp lại. Cần cài `tmux`. Chuyển cửa sổ bằng `Ctrl-b n`, thoát mà vẫn để agent chạy bằng `Ctrl-b d`. Lưu ý: nhiều agent cùng đọc `TASKS.md` có thể nhận trùng một việc, và chi phí nhân lên theo số vai trò; nên ghi rõ việc nào của vai trò nào.
+   Với `--all`, mỗi phòng ban đã cài được mở trong **một cửa sổ tmux riêng** (chạy `cc-auto <mã-phòng>`) và một worktree riêng `auto-<mã-phòng>-<ngày-giờ>`; quyền của từng agent vẫn chỉ là quyền của vai trò đó. Cần cài `tmux`. Chuyển cửa sổ bằng `Ctrl-b n`, thoát mà vẫn để agent chạy bằng `Ctrl-b d`. Chi phí nhân lên theo số phòng. `--dev`/`--ndv` đã bỏ; dùng mã phòng.
 
    `cc-auto` chạy `doctor` trước (không đạt thì không chạy), tạo worktree mới `auto-<ngày-giờ>` và bật chế độ quyền "auto".
 3. Giao việc: *"Làm lần lượt các việc trong TASKS.md theo quy trình trong CLAUDE.md"*.

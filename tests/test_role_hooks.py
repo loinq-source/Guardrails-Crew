@@ -254,34 +254,5 @@ class DevopsHooksTests(HookCase, FakeToolMixin):
             self.assertAllowed(self.run_hook(h, bash(c)), c)
 
 
-class DbaHooksTests(HookCase):
-    H = hook("dba", "block-destructive-sql")
-
-    def test_blocks_destructive(self):
-        for sql in ["DROP TABLE users", "drop database app", "DROP SCHEMA public CASCADE", "TRUNCATE users", "truncate table a",
-                    "DELETE FROM users", "delete from users;", "UPDATE users SET a = 1", "ALTER TABLE users DROP COLUMN email",
-                    "select 1; delete from t", "/* where */ delete from t", "-- where\nDELETE FROM t", "DELETE FROM t -- where x"]:
-            self.assertBlocked(self.run_hook(self.H, bash(f'psql -h localhost -c "{sql}"')), sql)
-            self.assertBlocked(self.run_hook(self.H, tool("mcp__pg__query", query=sql)), "mcp " + sql)
-
-    def test_allows_safe(self):
-        for sql in ["SELECT * FROM users LIMIT 5", "DELETE FROM users WHERE id = 1", "UPDATE users SET a=1 WHERE id=2",
-                    "EXPLAIN SELECT 1", "ALTER TABLE users ADD COLUMN x int", "select 'drop table x'"]:
-            self.assertAllowed(self.run_hook(self.H, bash(f'psql -h localhost -c "{sql}"')), sql)
-        self.assertAllowed(self.run_hook(self.H, bash("ls -la")))
-        self.assertAllowed(self.run_hook(self.H, tool("Read", file_path="x")))
-
-    def test_reads_sql_file_given_to_client(self):
-        self.write("dump.sql", "DROP TABLE users;\n")
-        self.assertBlocked(self.run_hook(self.H, bash("psql -h localhost -f dump.sql")))
-        self.assertBlocked(self.run_hook(self.H, bash("psql -h localhost < dump.sql")))
-        self.write("ok.sql", "SELECT 1;\n")
-        self.assertAllowed(self.run_hook(self.H, bash("psql -h localhost -f ok.sql")))
-
-    def test_prod_connection_blocked(self):
-        self.assertBlocked(self.run_hook(self.H, bash("psql -h prod-db.internal -c 'select 1'")))
-        self.assertBlocked(self.run_hook(self.H, bash("psql postgres://u@db/production -c 'select 1'")))
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,15 @@
         ]
       },
       {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/sql-guard.py\" || exit 2"
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {

@@ -9,10 +9,10 @@ Gồm 14 vai trò: 8 vai trò viết code (backend, frontend, mobile, qa, devops
 Chạy trong thư mục dự án cần cài:
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.8.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.9.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
-Lệnh này tải đúng bản `v1.8.0`, hỏi bạn cài **local** (vào dự án) hay **public** (vào `~/.claude` của user hiện tại, dùng ở mọi dự án), rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
+Lệnh này tải đúng bản `v1.9.0`, hỏi bạn cài **local** (vào dự án) hay **public** (vào `~/.claude` của user hiện tại, dùng ở mọi dự án), rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
 
 ## Kiểm tra phiên bản và cập nhật
 
@@ -39,6 +39,7 @@ Danh sách đầy đủ: [Dùng hằng ngày](docs/usage.md).
 | --- | --- |
 | Cài, nâng cấp, gỡ cài đặt | [docs/install.md](docs/install.md) |
 | Mở session, chạy agent tự động, việc leader làm mỗi ngày | [docs/usage.md](docs/usage.md) |
+| Chạy agent tự động theo phòng ban, trưởng phòng chia việc | [docs/departments.md](docs/departments.md) |
 | Dùng trong ứng dụng (VS Code, desktop) bằng lệnh `/crew:...` | [docs/app.md](docs/app.md) |
 | Biết AI bị chặn những gì | [docs/blocked.md](docs/blocked.md) |
 | Xem một vai trò được làm gì | [docs/role-guides/](docs/role-guides/README.md) |

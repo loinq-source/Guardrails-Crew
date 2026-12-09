@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""crew-dispatch: leader giao việc cho nhân viên (vai trò) và nhận kết quả.
+
+  crew-dispatch run <vai-trò> "<việc>"      chạy nhân viên không giao diện trong worktree riêng, in tóm tắt và nhánh
+  crew-dispatch ask <phòng> "<yêu cầu>"     nhờ leader phòng khác (độ sâu tối đa 1)
+  crew-dispatch consult <vai-trò> "<câu hỏi>"   nhân viên hỏi đồng nghiệp CÙNG phòng; người được hỏi chỉ trả lời, không sửa gì
+  crew-dispatch list                        in mã các phòng ban đã cài nhân viên, mỗi dòng một mã (dùng bởi cc-auto --all)
+  crew-dispatch choose                      menu chọn phòng ban, in mã phòng (dùng bởi cc-auto)
+  crew-dispatch prompt <phòng> [từ-phòng "<yêu cầu>"]   in chỉ dẫn hệ thống cho leader (dùng bởi cc-auto)
+
+Nhân viên chạy với ĐÚNG plugin và quyền của vai trò, chế độ tự động (GUARDRAILS_AUTO=1), trong worktree
+NGOÀI dự án. Lệnh này không tự merge, không push: leader xem diff bằng git rồi quyết.
+Biến môi trường: CREW_RUN (mã lần chạy, để đếm), CREW_DISPATCH_MAX (mặc định 12 lần giao việc mỗi lần chạy),
+CREW_TIMEOUT (giây mỗi việc, mặc định 1800), CREW_DEPTH (độ sâu leader hỏi leader), CLAUDE_BIN, CREW_WORK_DIR, CREW_ROOT.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(os.environ.get("CREW_ROOT") or Path(__file__).resolve().parents[3])
+CREW = ROOT / ".claude" / "crew"
+NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,24}$")
+MAX_TEXT = 8000
+MAX_REPLY = 4000
+
+
+def fail(msg: str, code: int = 2):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def load(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def departments() -> dict:
+    return load(CREW / "departments.json")
+
+
+def dept_of(role: str) -> str:
+    for slug, d in departments().items():
+        if role in d.get("members", []):
+            return slug
+    return ""
+
+
+def git(*args, cwd) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+
+def bump_counter() -> None:
+    """Mỗi lần chạy của leader có trần số lần giao việc, tránh vòng lặp tốn chi phí."""
+    limit = int(os.environ.get("CREW_DISPATCH_MAX", "12"))
+    run = re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("CREW_RUN", "manual")) or "manual"
+    path = ROOT / ".claude" / "crew-state" / f"dispatch-{run}.count"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = (int(path.read_text()) if path.exists() and path.read_text().strip().isdigit() else 0) + 1
+    if n > limit:
+        fail(f"Đã giao {limit} việc trong lần chạy này (CREW_DISPATCH_MAX); dừng. Báo người dùng và chờ quyết định.", 3)
+    path.write_text(str(n))
+
+
+def make_worktree(label: str, cwd: Path):
+    top = git("rev-parse", "--show-toplevel", cwd=cwd)
+    head = git("rev-parse", "HEAD", cwd=cwd)
+    if top.returncode or head.returncode:
+        fail("Không đứng trong repo git có commit; không tạo được worktree.")
+    repo = Path(top.stdout.strip())
+    name = f"{label}-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
+    base = Path(os.environ.get("CREW_WORK_DIR") or Path.home() / ".crew-work") / repo.name
+    base.mkdir(parents=True, exist_ok=True)
+    path, branch = base / name, f"agent/{name}"
+    added = git("worktree", "add", "-q", "-b", branch, str(path), head.stdout.strip(), cwd=repo)
+    if added.returncode:
+        fail("Tạo worktree lỗi: " + added.stderr.strip()[-300:])
+    if not (path / ".claude" / "crew" / "VERSION").exists():
+        git("worktree", "remove", "--force", str(path), cwd=repo)
+        git("branch", "-D", branch, cwd=repo)
+        fail("Nhánh hiện tại chưa có .claude/crew (chưa commit phần cài đặt). Commit .claude/ trước rồi giao việc lại.")
+    return repo, path, branch, head.stdout.strip()
+
+
+def need_claude() -> None:
+    claude = os.environ.get("CLAUDE_BIN", "claude")
+    if not shutil.which(claude):
+        fail(f"Không thấy lệnh `{claude}`.")
+
+
+def run_agent(plugin_dir: Path, prompt: str, cwd: Path, name: str, extra_env: dict):
+    claude = os.environ.get("CLAUDE_BIN", "claude")
+    cmd = [claude, "-p", prompt, "--plugin-dir", str(plugin_dir), "--settings", str(plugin_dir / "settings.json"),
+           "--name", name, "--permission-mode", "auto"]
+    env = {**os.environ, "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(cwd), **extra_env}
+    try:
+        done = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=int(os.environ.get("CREW_TIMEOUT", "1800")))
+    except subprocess.TimeoutExpired:
+        return 124, "Quá thời gian (CREW_TIMEOUT); việc chưa hoàn tất."
+    except FileNotFoundError:
+        fail(f"Không thấy lệnh `{claude}`.")
+    return done.returncode, (done.stdout or done.stderr).strip()
+
+
+def report(role_label: str, dept: str, repo: Path, path: Path, branch: str, base: str, rc: int, text: str) -> int:
+    stat = git("diff", "--stat", f"{base}..{branch}", cwd=repo).stdout.strip() or "(không có thay đổi được commit)"
+    commits = git("rev-list", "--count", f"{base}..{branch}", cwd=repo).stdout.strip() or "0"
+    print(f"Vai trò: {role_label}" + (f" (phòng {dept})" if dept else ""))
+    print(f"Nhánh: {branch}  ({commits} commit)")
+    print(f"Worktree: {path}")
+    print(f"Mã thoát: {rc}")
+    print(f"Thay đổi:\n{stat}")
+    print("--- Kết quả của nhân viên ---")
+    print(text[:MAX_REPLY] + (" ...(cắt bớt)" if len(text) > MAX_REPLY else ""))
+    return 0 if rc == 0 else 1
+
+
+MEMBER_PROMPT = """Bạn là nhân viên vai trò {role}{dept} do leader giao việc.
+
+Việc: {task}
+{colleagues}
+Quy tắc: làm trong nhánh hiện tại; chỉ sửa trong phạm vi vai trò của bạn; commit khi xong; KHÔNG push, KHÔNG mở Pull Request (leader làm); \
+việc nào cần quyết định hay thông tin còn thiếu thì ghi vào QUESTIONS.md. Cuối cùng trả lời ngắn: đã làm gì, file nào đổi, đã kiểm tra thế nào, còn gì chưa chắc, và đã hỏi đồng nghiệp gì (nếu có)."""
+
+COLLEAGUES = """
+Đồng nghiệp cùng phòng (hỏi khi việc chạm tới chuyên môn của họ, bằng `crew-dispatch consult <vai-trò> "<câu hỏi>"`; commit phần đang làm trước để họ thấy; họ chỉ trả lời, không sửa code của bạn; không hỏi vòng vèo, tối đa vài câu):
+{members}
+"""
+
+CONSULT_PROMPT = """Bạn là {role}{dept}. Đồng nghiệp {asker} cùng phòng hỏi bạn. Chỉ TRẢ LỜI, bằng kiến thức chuyên môn của vai trò bạn và bằng cách đọc code hiện có; KHÔNG sửa file, KHÔNG commit, KHÔNG hỏi tiếp ai khác. Trả lời ngắn, cụ thể, nêu rủi ro nếu có.
+
+Câu hỏi: {question}"""
+
+
+def cmd_run(role: str, task: str) -> int:
+    if os.environ.get("CREW_ROLE"):
+        fail("Nhân viên không giao việc cho nhân viên khác. Hỏi đồng nghiệp bằng `crew-dispatch consult`, hoặc báo leader.", 4)
+    leader_dept = os.environ.get("CREW_DEPT", "")
+    if leader_dept and role not in installed_members(leader_dept):
+        fail(f"{role} không thuộc phòng {leader_dept}. Việc của phòng khác nhờ trưởng phòng đó bằng `crew-dispatch ask`.", 4)
+    if not NAME_RE.match(role) or role not in load(ROOT / ".claude" / "crew.lock.json").get("roles", []):
+        fail(f"Vai trò {role!r} chưa cài. Đã cài: {', '.join(load(ROOT / '.claude' / 'crew.lock.json').get('roles', [])) or '(không có)'}")
+    plugin = CREW / "plugins" / f"role-{role}"
+    if not (plugin / "settings.json").exists():
+        fail(f"Không thấy plugin của vai trò {role} trong .claude/crew.")
+    if not task.strip() or len(task) > MAX_TEXT:
+        fail(f"Việc phải có nội dung và không quá {MAX_TEXT} ký tự.")
+    need_claude()
+    bump_counter()
+    dept = dept_of(role)
+    repo, path, branch, base = make_worktree(role, Path.cwd())
+    mates = [m for m in installed_members(dept) if m != role] if dept else []
+    colleagues = COLLEAGUES.format(members="\n".join(role_summary(m) for m in mates)) if mates else ""
+    prompt = MEMBER_PROMPT.format(role=role, dept=f" (phòng {dept})" if dept else "", task=task.strip(), colleagues=colleagues)
+    rc, text = run_agent(plugin, prompt, path, branch.split("/", 1)[1], {"CREW_ROLE": role, "CREW_DEPTH": "0"})
+    return report(role, dept, repo, path, branch, base, rc, text)
+
+
+def cmd_consult(role: str, question: str) -> int:
+    asker = os.environ.get("CREW_ROLE", "")
+    if not asker:
+        fail("Chỉ nhân viên (do leader giao việc) mới dùng consult.", 4)
+    if os.environ.get("CREW_CONSULT"):
+        fail("Người được hỏi chỉ trả lời, không hỏi tiếp.", 4)
+    dept = dept_of(asker)
+    if not NAME_RE.match(role) or role == asker or role not in installed_members(dept):
+        fail(f"Chỉ hỏi được đồng nghiệp cùng phòng {dept or '(không rõ)'}: {', '.join(m for m in installed_members(dept) if m != asker) or '(không có ai)'}.")
+    if not question.strip() or len(question) > MAX_TEXT:
+        fail(f"Câu hỏi phải có nội dung và không quá {MAX_TEXT} ký tự.")
+    need_claude()
+    bump_counter()
+    repo, path, branch, base = make_worktree(f"consult-{role}", Path.cwd())  # từ HEAD của người hỏi: thấy phần đã commit
+    prompt = CONSULT_PROMPT.format(role=role, dept=f" (phòng {dept})", asker=asker, question=question.strip())
+    try:
+        rc, text = run_agent(CREW / "plugins" / f"role-{role}", prompt, path, branch.split("/", 1)[1], {"CREW_ROLE": role, "CREW_CONSULT": "1"})
+    finally:
+        git("worktree", "remove", "--force", str(path), cwd=repo)
+        git("branch", "-D", branch, cwd=repo)
+    print(f"Trả lời của {role}:")
+    print(text[:MAX_REPLY] + (" ...(cắt bớt)" if len(text) > MAX_REPLY else ""))
+    return 0 if rc == 0 else 1
+
+
+def installed_members(slug: str) -> list:
+    have = load(ROOT / ".claude" / "crew.lock.json").get("roles", [])
+    return [m for m in departments().get(slug, {}).get("members", []) if m in have]
+
+
+def available_departments() -> dict:
+    return {s: d for s, d in departments().items() if installed_members(s)}
+
+
+def role_summary(role: str) -> str:
+    desc = load(CREW / "plugins" / f"role-{role}" / ".claude-plugin" / "plugin.json").get("description", "")
+    return f"- {role}: {desc}"
+
+
+LEADER_PROMPT = """Bạn là TRƯỞNG PHÒNG {name} ({slug}). {description}
+Bạn không tự viết code hay nội dung; bạn nhận việc, chia việc, kiểm kết quả và chịu trách nhiệm kết quả của phòng.
+
+Nhân viên của phòng (chỉ giao cho họ qua `crew-dispatch run <vai-trò> "<việc>"`):
+{members}
+
+Các phòng khác (chỉ nhờ qua trưởng phòng của họ bằng `crew-dispatch ask <mã-phòng> "<yêu cầu>"`; KHÔNG giao việc trực tiếp cho nhân viên phòng khác):
+{others}
+
+Quy trình cho mỗi task của người dùng:
+1. Hiểu task, tách thành các việc nhỏ theo chuyên môn (viết nội dung, giao diện, test...). Việc nào chưa rõ thì hỏi người dùng trước.
+2. Giao từng việc bằng `crew-dispatch run`, kèm bối cảnh và TIÊU CHÍ XONG cụ thể. Ghi bảng việc, người làm, trạng thái, phương án đang dùng vào BOARD.md. Nhân viên có thể hỏi nhau (`crew-dispatch consult`) khi việc chạm chuyên môn của nhau; việc nào cần nhiều vai trò phối hợp thì nói rõ ai cần hỏi ai.
+3. Đọc kết quả trả về (gồm các câu họ đã hỏi đồng nghiệp), xem thay đổi bằng `git diff <nhánh gốc>...<nhánh nhân viên>`. Nếu phòng có nhân viên kiểm thử, giao việc kiểm thử cho họ; nếu không, tự rà diff theo tiêu chí.
+4. Đánh giá từng việc: ĐẠT hay KHÔNG ĐẠT, nêu lý do. KHÔNG ĐẠT thì làm lần lượt:
+   a. Trả lại đúng nhân viên đó kèm nhận xét cụ thể, làm lại; tối đa 2 vòng cho mỗi phương án.
+   b. Vẫn không đạt: KHÔNG lặp lại cách cũ. Tự nghĩ MỘT phương án khác (nêu rõ khác ở đâu và vì sao), giao lại cho nhân viên bằng `crew-dispatch run` mới: họ làm lại TỪ ĐẦU theo phương án mới (nhánh mới, không dựa trên nhánh cũ). Lại có tối đa 2 vòng sửa cho phương án mới.
+   c. Tối đa 2 phương án mới. Hết mà vẫn chưa đạt thì chọn kết quả tốt nhất trong các lần làm, nói rõ chỗ chưa đạt trong PR và QUESTIONS.md để người dùng quyết.
+   Ghi mỗi lần làm (phương án, kết quả, lý do đạt hay không) vào BOARD.md để người dùng thấy cả quá trình.
+5. Việc ĐẠT: tạo nhánh `agent/{slug}-<ngày-giờ>` từ nhánh hiện tại (`git switch -c`), rồi `git merge --no-ff <nhánh nhân viên>` vào đó. Xung đột thì `git merge --abort` và giao lại cho nhân viên rebase, bạn không tự sửa code.
+6. Xong hết: push nhánh `agent/...` đó và mở Pull Request bằng `gh pr create` (mô tả: task, ai làm gì, kết quả kiểm, rủi ro còn lại). KHÔNG merge PR, KHÔNG push main: người dùng là người xác nhận. Báo người dùng link PR rồi dừng.
+
+Giới hạn: tối đa {limit} lần giao việc và hỏi đồng nghiệp mỗi lần chạy (đã gồm cả làm lại); hết thì dừng và báo người dùng; việc cần quyết định hay thông tin còn thiếu ghi vào QUESTIONS.md; không đọc hay chép secret."""
+
+ASKED_SUFFIX = """
+
+ĐÂY LÀ YÊU CẦU TỪ TRƯỞNG PHÒNG {from_dept}, chạy không giao diện. Làm đúng yêu cầu bằng nhân viên của phòng bạn, kiểm kết quả như quy trình, nhưng KHÔNG mở Pull Request và KHÔNG nhờ phòng khác nữa. \
+Trả lời ngắn: kết quả, tên nhánh cần tích hợp, điều chưa chắc.
+
+Yêu cầu: {request}"""
+
+
+def leader_prompt(slug: str, from_dept: str = "", request: str = "") -> str:
+    d = departments()[slug]
+    others = [f"- {s} ({o['name']}): {o['description']}" for s, o in available_departments().items() if s != slug] or ["(không có phòng nào khác đã cài)"]
+    text = LEADER_PROMPT.format(name=d["name"], slug=slug, description=d["description"], limit=os.environ.get("CREW_DISPATCH_MAX", "12"),
+                                members="\n".join(role_summary(m) for m in installed_members(slug)), others="\n".join(others))
+    return text + (ASKED_SUFFIX.format(from_dept=from_dept or "khác", request=request.strip()) if request else "")
+
+
+def check_dept(slug: str) -> None:
+    if not NAME_RE.match(slug) or slug not in available_departments():
+        fail(f"Phòng {slug!r} không có hoặc chưa cài nhân viên nào. Có: {', '.join(available_departments()) or '(không có)'}")
+
+
+def cmd_prompt(slug: str, from_dept: str = "", request: str = "") -> int:
+    check_dept(slug)
+    print(leader_prompt(slug, from_dept, request))
+    return 0
+
+
+def cmd_choose() -> int:
+    avail = available_departments()
+    if not avail:
+        fail("Chưa cài vai trò nào thuộc phòng ban nào. Dùng scripts/install --roles ... để cài.")
+    slugs = list(avail)
+    print("Chọn phòng ban:", file=sys.stderr)
+    for i, s in enumerate(slugs, 1):
+        print(f"  {i}) {avail[s]['name']}: {', '.join(installed_members(s))}", file=sys.stderr)
+    print(f"Nhập 1-{len(slugs)} [1]: ", end="", file=sys.stderr, flush=True)  # lời nhắc ra stderr; stdout chỉ chứa mã phòng
+    line = sys.stdin.readline()
+    if not line:
+        fail("Không có đầu vào để chọn phòng ban.")
+    pick = line.strip() or "1"
+    if not pick.isdigit() or not 1 <= int(pick) <= len(slugs):
+        fail("Lựa chọn không hợp lệ.")
+    print(slugs[int(pick) - 1])
+    return 0
+
+
+def cmd_ask(slug: str, request: str) -> int:
+    check_dept(slug)
+    if not request.strip() or len(request) > MAX_TEXT:
+        fail(f"Yêu cầu phải có nội dung và không quá {MAX_TEXT} ký tự.")
+    depth = int(os.environ.get("CREW_DEPTH", "0") or 0)
+    if depth >= 1:
+        fail("Trưởng phòng được nhờ không nhờ tiếp phòng khác (độ sâu tối đa 1). Trả lời bằng nhân viên của phòng mình.", 4)
+    if os.environ.get("CREW_ROLE"):
+        fail("Nhân viên không nhờ phòng khác; báo leader của phòng mình.", 4)
+    from_dept = os.environ.get("CREW_DEPT", "")
+    if slug == from_dept:
+        fail("Đây là phòng của bạn; hãy giao việc cho nhân viên bằng `crew-dispatch run`.")
+    need_claude()
+    bump_counter()
+    repo, path, branch, base = make_worktree(f"leader-{slug}", Path.cwd())
+    env = {"CREW_DEPT": slug, "CREW_DEPTH": str(depth + 1), "PATH": f"{ROOT / '.claude' / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"}
+    rc, text = run_agent(CREW / "plugins" / "dept-leader", leader_prompt(slug, from_dept, request), path, branch.split("/", 1)[1], env)
+    return report(f"trưởng phòng {slug}", slug, repo, path, branch, base, rc, text)
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    if len(argv) == 3 and argv[0] == "ask":
+        return cmd_ask(argv[1], argv[2])
+    if argv == ["list"]:
+        print("\n".join(available_departments()))
+        return 0 if available_departments() else 1
+    if argv == ["choose"]:
+        return cmd_choose()
+    if argv[:1] == ["prompt"] and len(argv) in (2, 4):
+        return cmd_prompt(*argv[1:])
+    if len(argv) == 3 and argv[0] == "consult":
+        return cmd_consult(argv[1], argv[2])
+    if len(argv) == 3 and argv[0] == "run":
+        return cmd_run(argv[1], argv[2])
+    print(__doc__)
+    return 2
+
+
+sys.exit(main())

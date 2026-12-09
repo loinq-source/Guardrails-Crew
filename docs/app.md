@@ -26,6 +26,7 @@ Chỉ **người dùng gõ** mới chạy được; AI không tự gọi các l�
 | `/crew:off` | Tắt mọi vai trò, giữ lớp chung |
 | `/crew:install be,qa public` | Cài đầy đủ như lệnh terminal: tải đúng bản tag về `~/.gc` rồi cài. Thêm `local` thay `public` để cài vào dự án, thêm `dry-run` để xem trước |
 | `/crew:uninstall public` | Gỡ (`local` hoặc `public`, thêm `dry-run` để xem trước). Cần có `~/.gc` (có sau khi chạy `/crew:install`) |
+| `/crew:auto` (thêm `--all`, một mã phòng hoặc một vai trò) | Kiểm tra điều kiện, liệt kê phòng ban đã cài chạy agent tự động (đã cài local, có việc trong `TASKS.md`, có gói quản trị, có tmux nếu mở nhiều session) rồi **in** lệnh `cc-auto ...` để bạn chạy trong terminal. Ứng dụng không mở được phiên Claude Code mới, nên lệnh này không tự khởi động agent |
 | `/crew:update` | Cập nhật lên tag mới nhất (thêm `check` để chỉ xem, `dry-run` để xem trước, `local`/`public` để chọn kiểu) |
 | `/crew:doctor` | Kiểm tra sức khoẻ cài đặt (cần có `~/.gc`) |
 

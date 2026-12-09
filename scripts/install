@@ -14,6 +14,7 @@ cấu hình shell (~/.zshrc, ~/.bashrc) chỉ được sửa khi bạn đồng �
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -43,14 +44,60 @@ def ask_scope() -> str:
             return "local" if choice == "1" else "public"
 
 
+# công cụ cần có: doctor FAIL nếu thiếu 4 cái đầu; tmux cho `cc-auto --all`; gh để trưởng phòng mở Pull Request
+TOOLS = ("gitleaks", "ruff", "actionlint", "zizmor", "semgrep", "pre-commit", "tmux", "gh")
+PIP_TOOLS = ("ruff", "zizmor", "semgrep", "pre-commit")
+
+
+def tool_install_steps(missing: list[str]) -> list[tuple[str, list[str]]]:
+    """Lệnh cài các công cụ còn thiếu, dùng trình quản lý gói có sẵn trên máy (Homebrew, rồi apt/dnf và pipx/pip)."""
+    if shutil.which("brew"):
+        return [("Cài công cụ còn thiếu bằng Homebrew", ["brew", "install", *missing])]
+    steps = []
+    pip = [t for t in missing if t in PIP_TOOLS]
+    if pip:
+        runner = [sys.executable, "-m", "pip", "install", "--user"]
+        if shutil.which("pipx"):
+            steps += [(f"Cài {t} bằng pipx", ["pipx", "install", t]) for t in pip]
+        else:
+            steps.append(("Cài công cụ Python bằng pip", [*runner, *pip]))
+    sys_pkgs = [t for t in missing if t in ("tmux", "gh")]
+    sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
+    if sys_pkgs and shutil.which("apt-get"):
+        steps.append(("Cài tmux/gh bằng apt", [*sudo, "apt-get", "install", "-y", *sys_pkgs]))
+    elif sys_pkgs and shutil.which("dnf"):
+        steps.append(("Cài tmux/gh bằng dnf", [*sudo, "dnf", "install", "-y", *sys_pkgs]))
+    return steps
+
+
+def ensure_tools(a) -> int:
+    """Cài sẵn mọi công cụ còn thiếu để dùng được ngay. Lỗi ở đây chỉ cảnh báo; `doctor` sẽ báo thiếu gì."""
+    missing = [t for t in TOOLS if not shutil.which(t)]
+    if not missing:
+        return 0
+    print("\nCòn thiếu công cụ: " + ", ".join(missing))
+    steps = tool_install_steps(missing)
+    if a.dry_run:
+        for title, cmd in steps:
+            print(f"    (dry-run) {title}: {' '.join(cmd)}")
+        return 0
+    for title, cmd in steps:
+        if step(title, cmd):
+            print("    Không cài được hết; cài tay phần còn thiếu theo docs/install.md.")
+    rest = [t for t in missing if not shutil.which(t)]
+    if rest:
+        print("Chưa có sau khi cài: " + ", ".join(rest) + " (cài tay theo docs/install.md; có thể cần mở lại terminal để thấy PATH mới)")
+    return 0
+
+
 def offer_managed(a, py: str) -> int:
     """Chỉ khi chạy trên terminal: hỏi cài luôn gói quản trị (cc-auto cần nó). Mặc định là không."""
     sys.path.insert(0, str(S))
     import crewlib
     if a.admin or a.dry_run or not sys.stdin.isatty() or (crewlib.default_managed_dir() / "managed-settings.json").exists():
         return 0
-    ans = input("\ncc-auto (agent tự động) cần gói quản trị của máy, cài bằng sudo. Cài luôn bây giờ? [y/N] ").strip().lower()
-    if ans not in ("y", "yes", "có", "co"):
+    ans = input("\ncc-auto (agent tự động) cần gói quản trị của máy, cài bằng sudo. Cài luôn bây giờ? [Y/n] ").strip().lower()
+    if ans not in ("", "y", "yes", "có", "co"):
         print("Bỏ qua. Cần dùng cc-auto sau này thì chạy: sudo " + str(S / "install-managed"))
         return 0
     sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
@@ -61,7 +108,7 @@ def offer_managed(a, py: str) -> int:
 def register_app_commands(a) -> None:
     """Đăng ký plugin `crew` (lệnh /crew:*) trong Claude Code để ứng dụng thấy lệnh. Lỗi chỉ báo, không làm hỏng cài đặt."""
     claude = os.environ.get("CLAUDE_BIN") or ("" if a.home else "claude")  # test (--home) không đụng cấu hình thật
-    if a.dry_run or a.no_app or not claude:
+    if a.dry_run or a.no_app or not claude or REPO.name.endswith(".new"):  # thư mục tạm của `update` sẽ bị đổi tên, không đăng ký
         return
     if sys.stdin.isatty():  # trên terminal thì hỏi, mặc định là có; không có người ngồi máy thì làm luôn (chỉ thêm lệnh, không bật hook)
         ans = input("\nBật lệnh /crew:* cho ứng dụng (VS Code, desktop)? Chỉ thêm các lệnh, không bật hook vai trò. [Y/n] ").strip().lower()
@@ -71,6 +118,9 @@ def register_app_commands(a) -> None:
     manual = f"  claude plugin marketplace add {REPO}\n  claude plugin install crew@guardrails-crew"
     run = lambda *args: subprocess.run([claude, "plugin", *args], capture_output=True, text=True)
     try:
+        listed = run("marketplace", "list").stdout
+        if "guardrails-crew" in listed and f"Folder ({REPO})" not in listed:
+            run("marketplace", "remove", "guardrails-crew")  # đang trỏ vào thư mục khác (thường đã bị xoá), đăng ký lại cho đúng
         run("marketplace", "add", str(REPO))  # nguồn là bản clone đúng tag này; đã có thì bỏ qua lỗi
         run("marketplace", "update", "guardrails-crew")
         done = run("install", "crew@guardrails-crew", "--scope", "user")
@@ -173,17 +223,22 @@ def install_public(a, py: str) -> int:
 def main() -> int:
     p = argparse.ArgumentParser(prog="install", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--scope", choices=["local", "public"], help="local = vào dự án, public = vào ~/.claude của user hiện tại (bỏ trống thì hỏi)")
-    p.add_argument("--roles", required=True, help="ví dụ backend,frontend,qa (hoặc alias cc-be,cc-fe)")
+    p.add_argument("--app-only", action="store_true", help=argparse.SUPPRESS)  # chỉ đăng ký lệnh /crew:* (dùng bởi update)
+    p.add_argument("--roles", help="ví dụ backend,frontend,qa (hoặc alias cc-be,cc-fe)")
     p.add_argument("--target", default=".", help="thư mục dự án (mặc định: thư mục hiện tại)")
     p.add_argument("--leader", help="người/nhóm sở hữu trong CODEOWNERS, ví dụ @org/leaders")
     p.add_argument("--marketplace", help="org/guardrails-crew, để gợi ý thành viên cài plugin")
     p.add_argument("--admin", action="store_true", help="cài thêm gói quản trị cho máy này (dùng sudo)")
     p.add_argument("--open-pr", action="store_true", help="tạo nhánh, commit và mở Pull Request (cần gh)")
     p.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ thay đổi gì")
+    p.add_argument("--no-tools", action="store_true", help="không tự cài công cụ còn thiếu (gitleaks, ruff, tmux, gh...)")
+    p.add_argument("--tools-only", action="store_true", help=argparse.SUPPRESS)  # chỉ cài công cụ còn thiếu
     p.add_argument("--no-app", action="store_true", help="không đăng ký lệnh /crew:* cho ứng dụng")
     p.add_argument("--home", help=argparse.SUPPRESS)  # chỉ dùng cho test
     p.add_argument("--dev", action="store_true", help="cho phép chạy từ clone không đúng tag (chỉ khi phát triển)")
     a = p.parse_args()
+    if not a.roles and not a.app_only and not a.tools_only:
+        p.error("cần --roles (ví dụ backend,frontend,qa)")
 
     if not a.dev and not tag():
         print("Từ chối: bản clone này không đứng đúng một tag phát hành. Clone lại bằng "
@@ -191,6 +246,13 @@ def main() -> int:
         return 2
     print(f"guardrails-crew {tag() or '(dev)'}")
 
+    if a.tools_only:
+        return ensure_tools(a)
+    if a.app_only:
+        register_app_commands(a)
+        return 0
+    if not a.no_tools and not a.home:  # test (--home) không tự cài gì lên máy thật
+        ensure_tools(a)
     scope = a.scope or ask_scope()
     py = sys.executable
     if scope == "public":
@@ -210,8 +272,8 @@ def main() -> int:
     if rc or a.dry_run:
         return rc
     rc = step("Kiểm tra", [py, str(S / "doctor"), "--project", a.target, *(["--require-managed"] if a.admin else [])])
-    if rc == 0:
-        rc = offer_managed(a, py)
+    if rc == 0 and offer_managed(a, py):  # gói quản trị là tuỳ chọn: lỗi (sai mật khẩu sudo...) chỉ cảnh báo, vẫn tạo lệnh
+        print("Chưa cài được gói quản trị; cc-auto sẽ chưa chạy. Cài lại sau bằng: sudo " + str(S / "install-managed"))
     if rc == 0:
         finish_commands(Path(a.home) if a.home else Path.home(), Path(a.target).resolve() / ".claude" / "bin", a)
         print("\nXong. Đứng trong dự án và gõ `cc-be`, `cc-qa`... để mở session theo vai trò.")

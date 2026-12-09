@@ -47,7 +47,7 @@ Bạn không cần làm gì, trừ khi muốn đổi.
 | Chủ đề | Đang áp dụng | Ghi chú |
 | --- | --- | --- |
 | Chặn đọc file bí mật qua Bash | Chặn các cách phổ biến (`cat`, `source`, chuyển hướng, glob, `$(...)`, `bash -c`, `python -c`). Không chặn được mọi trick | Lớp thật sự: secret staging/prod để ngoài workspace, `.env` dev chỉ chứa giá trị dev, bắt buộc sandbox |
-| Chặn SQL phá huỷ (`block-destructive-sql`) | Chỉ xét lệnh qua client SQL (psql, mysql, sqlite3, duckdb, bq...) và MCP có trường `query`/`sql`. Không chặn migration (`alembic upgrade`) | Quyền database thật phải là tài khoản chỉ đọc ở phía server |
+| Chặn SQL phá huỷ (`sql-guard`, hook chung cho mọi vai trò) | Chỉ xét lệnh qua client DB (psql, mysql, sqlite3, duckdb, bq, mongosh, redis-cli...) và MCP có trường `query`/`sql`. Không thấy SQL chạy qua ORM hay script, và không biết `WHERE` rộng kiểu `id >= 0`. Không chặn migration (`alembic upgrade`) | Quyền database thật phải là tài khoản chỉ đọc ở phía server |
 | Data analyst chạy SQL | Một câu lệnh, chỉ đọc, bắt buộc `LIMIT` ở cuối (kể cả `count(*)`), trần 1000 dòng | `max_rows` hoặc `GUARDRAILS_MAX_ROWS` |
 | `pii-guard` | Chạy sau khi công cụ đã trả kết quả nên không gỡ được dữ liệu khỏi ngữ cảnh. MCP: thay bằng bản đã che. Lớp chính vẫn là cấm đọc dữ liệu thô | Xem việc 7 ở Phần 1 |
 | `link-check` của Tech writer | Chỉ kiểm link nội bộ; link `http(s)` bỏ qua vì AI không có mạng ra ngoài | Cần kiểm link ngoài thì làm ở CI |

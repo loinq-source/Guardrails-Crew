@@ -9,15 +9,6 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scope-guard.py\" || exit 2"
           }
         ]
-      },
-      {
-        "matcher": "Bash|mcp__.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/block-destructive-sql.py\" || exit 2"
-          }
-        ]
       }
     ]
   }
