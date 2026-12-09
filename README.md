@@ -33,6 +33,25 @@ Lệnh cài đã tạo sẵn các lệnh `cc-*` trong `~/.local/bin`; nếu thư
 
 Danh sách đầy đủ: [Dùng hằng ngày](docs/usage.md).
 
+## Phòng ban hiện có
+
+`cc-auto` chạy theo phòng ban: bạn giao task cho **trưởng phòng**, trưởng phòng chia việc cho **nhân viên** (các vai trò), kiểm kết quả rồi mở Pull Request cho bạn duyệt. Chi tiết: [Phòng ban](docs/departments.md).
+
+| Mã phòng | Phòng | Nhân viên (vai trò) |
+| --- | --- | --- |
+| `ky-thuat` | Kỹ thuật | backend, frontend, mobile, qa, devops, security, dba, lead |
+| `san-pham` | Sản phẩm | ba, ux, pm |
+| `du-lieu` | Dữ liệu | da |
+| `tai-lieu` | Tài liệu và hỗ trợ | doc, cs |
+
+```bash
+cc-auto              # hỏi chọn phòng ban
+cc-auto ky-thuat     # chọn thẳng phòng (thêm --app hoặc --terminal để chọn nơi mở)
+cc-auto --all        # mở tất cả phòng đã cài, mỗi phòng một session (cần tmux)
+```
+
+Phòng chỉ hiện khi đã cài ít nhất một vai trò của phòng đó.
+
 ## Tìm hiểu theo nhu cầu
 
 | Bạn muốn | Đọc |
