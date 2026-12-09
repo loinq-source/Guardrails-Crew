@@ -14,6 +14,15 @@ rm -rf ~/.gc && git clone -q -b v1.5.0 --depth 1 https://github.com/loinq-source
 
 Lệnh này tải đúng bản `v1.5.0`, hỏi bạn cài **local** (vào dự án) hay **public** (vào `~/.claude` của user hiện tại, dùng ở mọi dự án), rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
 
+## Kiểm tra phiên bản và cập nhật
+
+```bash
+~/.gc/scripts/update --check   # đã cài bản nào, có bản mới không (chỉ xem)
+~/.gc/scripts/update           # tự tìm tag mới nhất rồi cập nhật, giữ nguyên vai trò đã cài
+```
+
+Trong ứng dụng: `/crew:status` (xem phiên bản) và `/crew:update` (cập nhật). Bản đã cài còn ghi ở trường `version` trong `.claude/crew.lock.json` (local) hoặc `~/.claude/crew.lock.json` (public); `~/.gc/VERSION` chỉ là bản tải về. Thêm `--dry-run` để xem trước. Chi tiết: [Nâng cấp](docs/install.md#nâng-cấp).
+
 ## Dùng hằng ngày (thành viên)
 
 ```bash
