@@ -1,0 +1,13 @@
+{
+  "role": "dba",
+  "alias": "cc-db",
+  "write": [
+    "migrations/**",
+    "dbt/**"
+  ],
+  "deny_write": [],
+  "deny_read": [],
+  "deny_commands": [
+    "(?i)\\b(prod|prd|production)\\b"
+  ]
+}

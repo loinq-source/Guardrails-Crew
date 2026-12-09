@@ -1,0 +1,22 @@
+{
+  "role": "devops",
+  "alias": "cc-ops",
+  "write": [
+    ".github/**",
+    "infra/**",
+    "**/Dockerfile*"
+  ],
+  "deny_write": [],
+  "deny_read": [
+    "**/*.tfvars",
+    "**/*.tfvars.json",
+    "infra/**/secrets/**"
+  ],
+  "deny_commands": [
+    "^(terraform|tofu)\\s+(.*\\s)?(apply|destroy|import|state\\s+(rm|mv))\\b",
+    "^pulumi\\s+(up|destroy)\\b",
+    "^kubectl\\s+(.*\\s)?delete\\b",
+    "^helm\\s+(.*\\s)?(uninstall|delete)\\b",
+    "^(npm|pnpm|yarn)\\s+publish\\b|^(twine|poetry|flit|uv)\\s+(upload|publish)\\b|^cargo\\s+publish\\b"
+  ]
+}

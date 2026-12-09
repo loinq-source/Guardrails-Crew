@@ -4,7 +4,6 @@
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
-      "Bash(crew-dispatch consult:*)",
       "Edit(/QUESTIONS.md)",
       "Write(/QUESTIONS.md)"
     ],

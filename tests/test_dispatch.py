@@ -1,4 +1,4 @@
-"""crew-dispatch: leader giao việc cho nhân viên bằng worktree riêng, đúng quyền vai trò, có trần và kiểm đầu vào."""
+"""Leader điều phối nhân viên là sub-agent: hook agent-gate, quyền theo vai trò, đánh giá bắt buộc, MCP gộp; crew-dispatch ask/review/pending."""
 import json
 import os
 import subprocess
@@ -53,129 +53,16 @@ print("Đã viết xong done.txt")
     def dispatch(self, *args, env=None):
         return subprocess.run([sys.executable, str(DISPATCH), *args], cwd=self.proj, capture_output=True, text=True, env={**self.env, **(env or {})})
 
-    def test_member_prompt_lists_same_department_colleagues_only(self):
-        self.assertEqual(self.dispatch("run", "backend", "việc").returncode, 0)
-        prompt = json.loads(self.log.read_text().splitlines()[0])["argv"][1]
-        self.assertIn("crew-dispatch consult", prompt)
-        self.assertIn("- qa:", prompt)
-        self.assertNotIn("- ba:", prompt)
 
-    def test_consult_asks_colleague_read_only_and_cleans_up(self):
-        r = self.dispatch("consult", "qa", "test endpoint này cần phủ gì?", env={"CREW_ROLE": "backend"})
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("Trả lời của qa", r.stdout)
-        call = json.loads(self.log.read_text().splitlines()[0])
-        self.assertIn("KHÔNG sửa file", call["argv"][1])
-        self.assertEqual(call["role"], "qa")
-        self.assertEqual(git("branch", "--list", "agent/consult-*", cwd=self.proj).stdout.strip(), "")  # không để lại nhánh
 
-    def test_consult_rejects_other_department_self_leader_and_chains(self):
-        for env, role in (({"CREW_ROLE": "backend"}, "ba"), ({"CREW_ROLE": "backend"}, "backend"), ({}, "qa"),
-                          ({"CREW_ROLE": "qa", "CREW_CONSULT": "1"}, "backend")):
-            r = self.dispatch("consult", role, "câu hỏi", env=env)
-            self.assertNotEqual(r.returncode, 0, (env, role))
-        self.assertFalse(self.log.exists())
 
-    def test_leader_cannot_run_other_department_member(self):
-        r = self.dispatch("run", "backend", "việc", env={"CREW_DEPT": "san-pham"})
-        self.assertEqual(r.returncode, 4)
-        self.assertIn("ask", r.stderr)
-        self.assertFalse(self.log.exists())
-        self.assertEqual(self.dispatch("run", "ba", "việc", env={"CREW_DEPT": "san-pham"}).returncode, 0)
 
-    def test_consult_works_for_employee_of_asked_leader(self):
-        # leader được nhờ có CREW_DEPTH=1; nhân viên của họ vẫn hỏi được đồng nghiệp
-        self.assertEqual(self.dispatch("run", "backend", "việc", env={"CREW_DEPT": "ky-thuat", "CREW_DEPTH": "1"}).returncode, 0)
-        call = json.loads(self.log.read_text().splitlines()[0])
-        self.assertEqual(call["depth"], "0")
 
-    def test_missing_claude_leaves_no_worktree_or_count(self):
-        r = self.dispatch("run", "backend", "việc", env={"CLAUDE_BIN": "khong-co-claude-nay"})
-        self.assertNotEqual(r.returncode, 0)
-        self.assertEqual(git("branch", "--list", "agent/*", cwd=self.proj).stdout.strip(), "")
-        self.assertFalse((self.proj / ".claude" / "crew-state").exists())
 
     def test_member_cannot_ask_other_department(self):
         self.assertEqual(self.dispatch("ask", "san-pham", "gì đó", env={"CREW_ROLE": "backend"}).returncode, 4)
 
-    def test_member_cannot_dispatch_other_members(self):
-        r = self.dispatch("run", "qa", "việc", env={"CREW_ROLE": "backend"})
-        self.assertEqual(r.returncode, 4)
-        self.assertFalse(self.log.exists())
 
-    def test_leader_prompt_describes_redo_then_new_approach(self):
-        r = self.dispatch("prompt", "ky-thuat")
-        self.assertIn("phương án khác", r.stdout)
-        self.assertIn("TỪ ĐẦU", r.stdout)
-        self.assertIn("consult", r.stdout)
-
-    def test_runs_member_in_isolated_worktree_with_role_plugin(self):
-        r = self.dispatch("run", "backend", "thêm endpoint /health")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        call = json.loads(self.log.read_text().splitlines()[0])
-        self.assertEqual(call["auto"], "1")
-        self.assertEqual(call["role"], "backend")
-        self.assertTrue(call["cwd"].startswith(str(self.work.resolve())) or call["cwd"].startswith(str(self.work)), call["cwd"])
-        self.assertEqual(Path(call["project"]).resolve(), Path(call["cwd"]).resolve())
-        self.assertIn(str(self.proj / ".claude" / "crew" / "plugins" / "role-backend"), call["argv"])
-        self.assertIn("--permission-mode", call["argv"])
-        self.assertTrue(any("thêm endpoint /health" in a for a in call["argv"]))
-        self.assertIn("Nhánh: agent/backend-", r.stdout)
-        self.assertIn("phòng ky-thuat", r.stdout)
-        self.assertIn("done.txt", r.stdout)  # leader thấy diff
-        self.assertIn("Đã viết xong done.txt", r.stdout)
-        branch = [ln for ln in r.stdout.splitlines() if ln.startswith("Nhánh:")][0].split()[1]
-        self.assertIn("done.txt", git("show", "--stat", branch, cwd=self.proj).stdout)
-        self.assertFalse((self.proj / "done.txt").exists(), "không đụng vào cây làm việc chính")
-
-    def test_member_runs_without_permission_prompts_only_after_risk_accepted(self):
-        def mode(env=None):
-            r = self.dispatch("run", "backend", "việc", env=env)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            argv = json.loads(self.log.read_text().splitlines()[-1])["argv"]
-            return argv[argv.index("--permission-mode") + 1]
-        self.assertEqual(mode({"CREW_CONSENT": str(self.work / "khong-co")}), "auto")
-        consent = self.work / "accepted"
-        consent.write_text("{}")
-        self.assertEqual(mode({"CREW_CONSENT": str(consent)}), "bypassPermissions")
-
-    def test_finished_member_must_be_reviewed_by_leader_before_merge_or_pr(self):
-        self.env["CREW_DEPT"] = "ky-thuat"
-        r = self.dispatch("run", "backend", "thêm endpoint")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        branch = [ln for ln in r.stdout.splitlines() if ln.startswith("Nhánh:")][0].split()[1]
-        self.assertIn("crew-dispatch review " + branch, r.stdout)
-        self.assertEqual(self.dispatch("pending").stdout.split(), [branch])
-        guard = [sys.executable, str(Path(__file__).resolve().parents[1] / "plugins" / "dept-leader" / "hooks" / "scope-guard.py")]
-        env = {**self.env, "CREW_DEPT": "ky-thuat", "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(self.proj)}
-
-        def hook(cmd):
-            ev = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(self.proj), "session_id": "t"}
-            return subprocess.run(guard, input=json.dumps(ev), capture_output=True, text=True, env=env, cwd=self.proj)
-        for cmd in ("git merge --no-ff " + branch, "gh pr create --title x --body y"):
-            res = hook(cmd)
-            self.assertEqual(res.returncode, 2, cmd)
-            self.assertIn("chưa được đánh giá", res.stderr)
-        self.assertNotIn("chưa được đánh giá", hook("git merge --abort").stderr)
-        stop = [sys.executable, str(Path(__file__).resolve().parents[1] / "plugins" / "dept-leader" / "hooks" / "review-gate.py")]
-
-        def stopping(active=False, auto="1"):
-            ev = {"hook_event_name": "Stop", "cwd": str(self.proj), "session_id": "t", "stop_hook_active": active}
-            return subprocess.run(stop, input=json.dumps(ev), capture_output=True, text=True, cwd=self.proj,
-                                  env={**env, "GUARDRAILS_AUTO": auto})
-        self.assertEqual(stopping().returncode, 2)
-        self.assertIn(branch, stopping().stderr)
-        self.assertEqual(stopping(active=True).returncode, 0)  # đã nhắc một lần thì không kẹt vòng lặp
-        self.assertEqual(stopping(auto="0").returncode, 0)
-        self.assertEqual(self.dispatch("review", branch, "dat", "ngắn").returncode, 2)  # thiếu đề xuất tối ưu
-        self.assertEqual(self.dispatch("review", branch, "tam-duoc", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
-        self.assertEqual(self.dispatch("review", "agent/khong-co", "dat", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
-        self.assertEqual(self.dispatch("review", branch, "dat", "Đạt; đề xuất: thêm index cho cột email").returncode, 0)
-        self.assertEqual(self.dispatch("pending").returncode, 0)
-        self.assertEqual(stopping().returncode, 0)
-        for cmd in ("git merge --no-ff " + branch, "gh pr create --title x --body y"):
-            self.assertNotIn("chưa được đánh giá", hook(cmd).stderr, cmd)
-        self.assertEqual(self.dispatch("review", branch, "dat", "Đạt; đề xuất: thêm index cho cột email", env={"CREW_ROLE": "backend"}).returncode, 4)
 
     def test_leader_and_every_role_ship_the_review_and_handover_skills(self):
         plugins = Path(__file__).resolve().parents[1] / "plugins"
@@ -189,43 +76,10 @@ print("Đã viết xong done.txt")
             self.assertIn("ĐỀ XUẤT TỐI ƯU", (role / "skills" / "handover-to-leader" / "SKILL.md").read_text(), role.name)
         self.assertIn("review-gate", (plugins / "dept-leader" / "hooks" / "hooks.json").read_text())
 
-    def test_rejects_bad_role_task_and_missing_install(self):
-        for args in (("run", "hacker", "x"), ("run", "dba", "x"), ("run", "../x", "x"), ("run", "backend", ""), ("run", "backend", "x" * 9000), ("run", "backend")):
-            with self.subTest(args=args):
-                self.assertNotEqual(self.dispatch(*args).returncode, 0)
-        self.assertFalse(self.log.exists(), "đầu vào xấu không được chạy claude")
 
-    def test_task_with_shell_metacharacters_is_passed_literally(self):
-        evil = 'x"; rm -rf ~ #$(touch /tmp/pwned-by-dispatch)`id`'
-        r = self.dispatch("run", "backend", evil)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(any(evil in a for a in json.loads(self.log.read_text().splitlines()[0])["argv"]))
-        self.assertFalse(Path("/tmp/pwned-by-dispatch").exists())
 
-    def test_dispatch_cap_per_run(self):
-        env = {"CREW_DISPATCH_MAX": "2"}
-        self.assertEqual(self.dispatch("run", "backend", "a", env=env).returncode, 0)
-        self.assertEqual(self.dispatch("run", "backend", "b", env=env).returncode, 0)
-        r = self.dispatch("run", "backend", "c", env=env)
-        self.assertEqual(r.returncode, 3)
-        self.assertIn("CREW_DISPATCH_MAX", r.stderr)
-        self.assertEqual(len(self.log.read_text().splitlines()), 2)
 
-    def test_refuses_when_install_not_committed(self):
-        git("rm", "-rq", "--cached", ".claude/crew", cwd=self.proj)
-        git("commit", "-qm", "bỏ", cwd=self.proj)
-        r = self.dispatch("run", "backend", "x")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("chưa commit", r.stderr)
-        self.assertEqual(git("branch", "--list", "agent/*", cwd=self.proj).stdout.strip(), "")
 
-    def test_timeout_reports_and_fails(self):
-        slow = Path(self._tmp.name) / "slow-claude"
-        slow.write_text("#!/bin/sh\nsleep 5\n")
-        slow.chmod(0o755)
-        r = self.dispatch("run", "backend", "x", env={"CLAUDE_BIN": str(slow), "CREW_TIMEOUT": "1"})
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("Quá thời gian", r.stdout)
 
     def test_departments_listed_and_prompt_names_members_and_rules(self):
         r = self.dispatch("prompt", "ky-thuat")
@@ -264,8 +118,122 @@ print("Đã viết xong done.txt")
         self.assertNotEqual(self.dispatch("ask", "san-pham", "").returncode, 0)
         self.assertFalse(self.log.exists())
         env = {"CREW_DISPATCH_MAX": "1"}
-        self.assertEqual(self.dispatch("run", "backend", "a", env=env).returncode, 0)
-        self.assertEqual(self.dispatch("ask", "san-pham", "b", env=env).returncode, 3)  # ask dùng chung trần với run
+        self.assertEqual(self.dispatch("ask", "san-pham", "a", env=env).returncode, 0)
+        self.assertEqual(self.dispatch("ask", "san-pham", "b", env=env).returncode, 3)  # trần số lần giao việc mỗi lần chạy
+
+    # ---- nhân viên là sub-agent của leader
+    PLUGIN = ROOT / "plugins" / "dept-leader"
+
+    def hook(self, script, event, env=None):
+        full = {**self.env, "CREW_DEPT": "ky-thuat", "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(self.proj), **(env or {})}
+        ev = {"cwd": str(self.proj), "session_id": "t", **event}
+        return subprocess.run([sys.executable, str(self.PLUGIN / "hooks" / script)], input=json.dumps(ev), capture_output=True,
+                              text=True, env=full, cwd=self.proj)
+
+    def agent_call(self, event="PreToolUse", role="backend", **extra):
+        return {"hook_event_name": event, "tool_name": "Agent", "tool_input": {"subagent_type": f"dept-leader:{role}", "description": "thêm endpoint"}, **extra}
+
+    def test_leader_prompt_uses_subagents_and_describes_redo_then_new_approach(self):
+        out = self.dispatch("prompt", "ky-thuat").stdout
+        for want in ("công cụ Agent", "tiền tố `dept-leader:`", "SendMessage", "phương án khác", "TỪ ĐẦU", "crew-dispatch review", "DUY NHẤT nói chuyện với người dùng"):
+            self.assertIn(want, out)
+        for gone in ("crew-dispatch run", "crew-dispatch consult"):
+            self.assertNotIn(gone, out)
+
+    def test_agent_gate_allows_only_own_department_members(self):
+        self.assertEqual(self.hook("agent-gate.py", self.agent_call(role="backend")).returncode, 0)
+        self.assertEqual(self.hook("agent-gate.py", self.agent_call(role="qa")).returncode, 0)
+        other = self.hook("agent-gate.py", self.agent_call(role="ba"))
+        self.assertEqual(other.returncode, 2)
+        self.assertIn("crew-dispatch ask", other.stderr)
+        self.assertEqual(self.hook("agent-gate.py", self.agent_call(role="dba")).returncode, 2)  # chưa cài
+        self.assertEqual(self.hook("agent-gate.py", self.agent_call(role="Explore")).returncode, 0)
+        nested = self.hook("agent-gate.py", self.agent_call(role="qa", agent_id="a1", agent_type="dept-leader:backend"))
+        self.assertEqual(nested.returncode, 2)  # nhân viên không giao việc tiếp
+
+    def test_agent_gate_caps_dispatches_per_run(self):
+        env = {"CREW_DISPATCH_MAX": "2"}
+        for _ in range(2):
+            self.assertEqual(self.hook("agent-gate.py", self.agent_call(), env=env).returncode, 0)
+        capped = self.hook("agent-gate.py", self.agent_call(), env=env)
+        self.assertEqual(capped.returncode, 2)
+        self.assertIn("CREW_DISPATCH_MAX", capped.stderr)
+
+    def test_subagent_scope_follows_its_role_and_leader_stays_read_only(self):
+        def write(path, **extra):
+            ev = {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": str(self.proj / path)}, **extra}
+            return self.hook("scope-guard.py", ev).returncode
+        self.assertEqual(write("backend/api.py", agent_id="a1", agent_type="dept-leader:backend"), 0)
+        self.assertEqual(write("frontend/app.js", agent_id="a1", agent_type="dept-leader:backend"), 2)
+        self.assertEqual(write("frontend/app.js", agent_id="a2", agent_type="dept-leader:frontend"), 0)
+        self.assertEqual(write("backend/api.py"), 2)  # leader tự sửa code: bị chặn
+        self.assertEqual(write("BOARD.md"), 0)
+
+    def test_finished_member_must_be_reviewed_before_merge_pr_or_stop(self):
+        done = self.hook("agent-gate.py", self.agent_call(event="PostToolUse"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("crew-dispatch review backend-1", done.stdout)
+        self.assertEqual(self.dispatch("pending", env={"CREW_DEPT": "ky-thuat"}).stdout.split(), ["backend-1"])
+
+        def bash(cmd):
+            return self.hook("scope-guard.py", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": cmd}})
+
+        def stopping(active=False, auto="1"):
+            return self.hook("review-gate.py", {"hook_event_name": "Stop", "stop_hook_active": active}, env={"GUARDRAILS_AUTO": auto})
+        for cmd in ("git merge --no-ff agent/x", "gh pr create --title x --body y"):
+            res = bash(cmd)
+            self.assertEqual(res.returncode, 2, cmd)
+            self.assertIn("chưa được đánh giá", res.stderr)
+        self.assertNotIn("chưa được đánh giá", bash("git merge --abort").stderr)
+        self.assertEqual(stopping().returncode, 2)
+        self.assertIn("backend-1", stopping().stderr)
+        self.assertEqual(stopping(active=True).returncode, 0)  # đã nhắc một lần thì không kẹt vòng lặp
+        self.assertEqual(stopping(auto="0").returncode, 0)
+        rv = lambda *a, env=None: self.dispatch("review", *a, env={"CREW_DEPT": "ky-thuat", **(env or {})})
+        self.assertEqual(rv("backend-1", "dat", "ngắn").returncode, 2)  # thiếu đề xuất tối ưu
+        self.assertEqual(rv("backend-1", "tam-duoc", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
+        self.assertEqual(rv("qa-9", "dat", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
+        self.assertEqual(rv("backend-1", "dat", "Đạt; đề xuất: thêm index cho cột email", env={"CREW_ROLE": "backend"}).returncode, 4)
+        self.assertEqual(rv("backend-1", "dat", "Đạt; đề xuất: thêm index cho cột email").returncode, 0)
+        self.assertEqual(stopping().returncode, 0)
+        for cmd in ("git merge --no-ff agent/x", "gh pr create --title x --body y"):
+            self.assertNotIn("chưa được đánh giá", bash(cmd).stderr, cmd)
+        second = self.hook("agent-gate.py", self.agent_call(event="PostToolUse"))
+        self.assertIn("backend-2", second.stdout)
+
+    def test_mcp_config_merges_member_servers(self):
+        qa = self.proj / ".claude" / "crew" / "plugins" / "role-qa"
+        (qa / ".mcp.json").write_text(json.dumps({"mcpServers": {"playwright": {"command": "npx", "args": ["x"]}}}))
+        got = json.loads(self.dispatch("mcp", "ky-thuat").stdout)
+        self.assertEqual(list(got["mcpServers"]), ["playwright"])
+        self.assertEqual(json.loads(self.dispatch("mcp", "san-pham").stdout), {"mcpServers": {}})
+        self.assertNotEqual(self.dispatch("mcp", "x;y").returncode, 0)
+
+    def test_asked_leader_runs_without_prompts_only_after_risk_accepted(self):
+        def mode(env):
+            self.assertEqual(self.dispatch("ask", "san-pham", "việc", env=env).returncode, 0)
+            argv = json.loads(self.log.read_text().splitlines()[-1])["argv"]
+            return argv[argv.index("--permission-mode") + 1]
+        self.assertEqual(mode({"CREW_CONSENT": str(self.work / "khong-co")}), "auto")
+        consent = self.work / "accepted"
+        consent.parent.mkdir(parents=True, exist_ok=True)
+        consent.write_text("{}")
+        self.assertEqual(mode({"CREW_CONSENT": str(consent)}), "bypassPermissions")
+
+    def test_missing_claude_leaves_no_worktree_or_count(self):
+        r = self.dispatch("ask", "san-pham", "việc", env={"CLAUDE_BIN": "khong-co-claude-nay"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(git("branch", "--list", "agent/*", cwd=self.proj).stdout.strip(), "")
+        self.assertFalse((self.proj / ".claude" / "crew-state").exists())
+
+    def test_every_role_has_a_subagent_definition_and_scope_in_the_leader_plugin(self):
+        d = json.loads((ROOT / "departments.json").read_text())
+        for m in [m for v in d.values() for m in v["members"]]:
+            text = (self.PLUGIN / "agents" / f"{m}.md").read_text()
+            self.assertIn(f"name: {m}", text)
+            self.assertIn("disallowedTools: Agent", text)
+            self.assertIn("ĐỀ XUẤT TỐI ƯU", text)
+            self.assertEqual(json.loads((self.PLUGIN / "roles" / f"{m}.json").read_text())["role"], m)
 
     def test_departments_cover_every_role_exactly_once(self):
         d = json.loads((ROOT / "departments.json").read_text())

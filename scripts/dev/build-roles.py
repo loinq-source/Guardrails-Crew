@@ -117,6 +117,22 @@ def agent_md(name, description, tools, prompt):
             "Kết thúc báo cáo bằng một dòng `Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT`.\n")
 
 
+def member_agent_md(key, r) -> str:
+    skills = "\n".join(f"- {n}: {d}" for n, d, _ in r["skills"])
+    scope = ", ".join(r["write"]) or "không được sửa file"
+    body = (f"{r['description']}\n\nBạn là nhân viên vai trò {key}, làm việc do leader giao (leader là session duy nhất nói chuyện với người dùng).\n\n"
+            f"Phạm vi được ghi: {scope}. Hook sẽ chặn ghi ngoài phạm vi và đọc file bí mật; cần chỗ khác thì ghi vào QUESTIONS.md.\n\n"
+            f"Kỹ năng của vai trò (làm theo khi việc khớp):\n{skills}\n\n"
+            "Quy tắc: làm đúng việc và TIÊU CHÍ XONG leader nêu; commit phần đã làm (KHÔNG push, KHÔNG mở Pull Request). "
+            "Cần chuyên môn của đồng nghiệp cùng phòng thì hỏi bằng SendMessage (gọi theo tên leader đặt, hỏi ngắn, họ chỉ trả lời). "
+            "Không giao việc cho ai khác.\n\n"
+            "Cuối cùng viết BÁO CÁO BÀN GIAO gửi leader, bắt buộc gồm: đã làm gì, file nào đổi, đã kiểm tra thế nào, còn gì chưa chắc, "
+            "đã hỏi đồng nghiệp gì (nếu có), và ĐỀ XUẤT TỐI ƯU (cách làm tốt hơn, rủi ro, việc nên làm tiếp; nếu không có thì nói rõ vì sao). "
+            "Leader sẽ đánh giá, có thể trả lại để làm lại.")
+    return (f"---\nname: {key}\ndescription: {r['description']}\ndisallowedTools: Agent\n---\n\n{body}\n\n"
+            "Kết thúc bằng một dòng `Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT`.\n")
+
+
 def perm_glob(g: str) -> str:
     return g if g.startswith("**") else "/" + g
 
@@ -126,7 +142,7 @@ def role_settings(r) -> str:
     for g in r["write"]:
         allow += [f"Edit({perm_glob(g)})", f"Write({perm_glob(g)})"]
     allow += [f"Bash({b})" for b in r["allow_bash"]]
-    allow += ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(crew-dispatch consult:*)", "Edit(/QUESTIONS.md)", "Write(/QUESTIONS.md)"]
+    allow += ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Edit(/QUESTIONS.md)", "Write(/QUESTIONS.md)"]
     deny = [f"Read({g})" for g in r.get("deny_read", [])]
     return j({"permissions": {"allow": allow, "deny": deny, "ask": []}})
 
@@ -134,25 +150,25 @@ def role_settings(r) -> str:
 LEADER_SKILLS = [
     ("assign-work", "Chia task của người dùng thành các việc nhỏ và giao cho đúng nhân viên kèm tiêu chí xong. Dùng khi vừa nhận task mới.",
      ["Làm rõ task: mục tiêu, phạm vi, ràng buộc. Chỗ nào chưa rõ thì hỏi người dùng trước khi giao.",
-      "Tách thành các việc theo chuyên môn; mỗi việc một người làm, một nhánh riêng; việc phụ thuộc nhau thì xếp thứ tự.",
-      "Với mỗi việc viết: bối cảnh, file/khu vực liên quan, TIÊU CHÍ XONG đo được, điều KHÔNG làm. Giao bằng `crew-dispatch run <vai-trò> \"<việc>\"`.",
-      "Việc cần nhiều vai trò phối hợp thì nói rõ ai hỏi ai bằng `crew-dispatch consult`; việc của phòng khác chỉ nhờ trưởng phòng đó bằng `crew-dispatch ask`.",
+      "Tách thành các việc theo chuyên môn; mỗi việc một người làm; việc độc lập thì giao song song, việc phụ thuộc nhau thì xếp thứ tự.",
+      "Với mỗi việc viết: bối cảnh, file/khu vực liên quan, TIÊU CHÍ XONG đo được, điều KHÔNG làm. Giao bằng công cụ Agent (subagent_type là tên vai trò, name là tên vai trò).",
+      "Việc cần nhiều vai trò phối hợp thì nói rõ ai hỏi ai bằng SendMessage; việc của phòng khác chỉ nhờ trưởng phòng đó bằng `crew-dispatch ask`.",
       "Ghi bảng việc, người làm, trạng thái, phương án vào BOARD.md."]),
-    ("evaluate-staff-work", "Đánh giá kết quả nhân viên bàn giao và chốt đề xuất tối ưu. BẮT BUỘC cho mỗi nhánh nhân viên trước khi merge hoặc mở PR.",
-     ["Chạy `crew-dispatch pending` để biết nhánh nào chờ đánh giá; đọc báo cáo bàn giao của nhân viên và đề xuất tối ưu của họ.",
-      "Xem thay đổi bằng `git diff <nhánh gốc>...<nhánh nhân viên>`; đối chiếu từng TIÊU CHÍ XONG đã giao; kiểm test/kết quả kiểm mà nhân viên nêu.",
+    ("evaluate-staff-work", "Đánh giá kết quả nhân viên bàn giao và chốt đề xuất tối ưu. BẮT BUỘC cho mỗi việc của nhân viên trước khi mở PR.",
+     ["Chạy `crew-dispatch pending` để biết việc nào chờ đánh giá; đọc báo cáo bàn giao của nhân viên và đề xuất tối ưu của họ.",
+      "Xem thay đổi bằng `git diff` và `git log`; đối chiếu từng TIÊU CHÍ XONG đã giao; kiểm test/kết quả kiểm mà nhân viên nêu.",
       "Kết luận ĐẠT hoặc KHÔNG ĐẠT kèm lý do cụ thể, rồi nêu đề xuất tối ưu: cách làm tốt hơn, rủi ro, việc nên làm tiếp (hoặc nói rõ vì sao không có).",
-      "Ghi bằng `crew-dispatch review <nhánh> <dat|khong-dat> \"<lý do + đề xuất tối ưu>\"`. Chưa ghi hết thì không merge, không mở PR, không dừng được.",
+      "Ghi bằng `crew-dispatch review <mã-việc> <dat|khong-dat> \"<lý do + đề xuất tối ưu>\"`. Chưa ghi hết thì không mở PR và không dừng được.",
       "Đề xuất đáng làm thì giao lại nhân viên (việc mới); phần còn lại ghi vào mô tả PR cho người dùng."]),
     ("retry-with-new-approach", "Xử lý việc không đạt: trả lại làm lại, rồi đổi phương án làm từ đầu. Dùng khi đánh giá KHÔNG ĐẠT.",
-     ["Vòng 1-2: trả lại đúng nhân viên bằng việc mới kèm nhận xét cụ thể, chỉ rõ chỗ sai và tiêu chí chưa đạt.",
-      "Vẫn không đạt: KHÔNG lặp cách cũ. Nghĩ MỘT phương án khác, nêu rõ khác ở đâu và vì sao; giao `crew-dispatch run` mới, nhân viên làm lại TỪ ĐẦU trên nhánh mới.",
+     ["Vòng 1-2: giao lại đúng nhân viên đó (SendMessage hoặc Agent mới) kèm nhận xét cụ thể, chỉ rõ chỗ sai và tiêu chí chưa đạt.",
+      "Vẫn không đạt: KHÔNG lặp cách cũ. Nghĩ MỘT phương án khác, nêu rõ khác ở đâu và vì sao; giao lại, nhân viên bỏ hướng cũ (hoàn tác phần đã làm) và làm lại TỪ ĐẦU theo phương án mới.",
       "Tối đa 2 phương án mới, mỗi phương án tối đa 2 vòng sửa; nhớ trần số lần giao việc của lần chạy.",
       "Hết mà chưa đạt thì chọn kết quả tốt nhất, nói rõ chỗ chưa đạt trong PR và QUESTIONS.md để người dùng quyết.",
       "Ghi mỗi lần làm (phương án, kết quả, lý do) vào BOARD.md."]),
-    ("open-pull-request", "Tích hợp các nhánh đã đạt và mở Pull Request cho người dùng duyệt. Dùng khi mọi việc đã được đánh giá.",
-     ["Chạy `crew-dispatch pending`: phải không còn nhánh nào chờ đánh giá.",
-      "Tạo nhánh `agent/<mã-phòng>-<ngày-giờ>` từ nhánh hiện tại, `git merge --no-ff` từng nhánh ĐẠT; xung đột thì `git merge --abort` và giao lại nhân viên rebase.",
+    ("open-pull-request", "Chốt nhánh và mở Pull Request cho người dùng duyệt. Dùng khi mọi việc đã được đánh giá.",
+     ["Chạy `crew-dispatch pending`: phải không còn việc nào chờ đánh giá.",
+      "Nhân viên làm trong cùng worktree của bạn nên không cần merge: `git switch -c agent/<mã-phòng>-<ngày-giờ>`, rồi `git add -A` và `git commit` (nhân viên đã commit phần của họ thì chỉ commit phần còn lại).",
       "Push nhánh agent và `gh pr create` với mô tả: task, ai làm gì, kết quả kiểm, các đề xuất tối ưu chưa làm, rủi ro còn lại.",
       "KHÔNG merge PR, KHÔNG push main. Báo người dùng link PR rồi dừng."]),
 ]
@@ -233,7 +249,14 @@ def build():
                                                      r"^gh\b.*\bpr\s+merge\b", r"^git\s+(-\S+\s+)*push\b.*--(follow-)?tags"],
                                    "require_review": [r"^git\s+(-\S+\s+)*merge\b(?!.*--abort)", r"^gh\b.*\bpr\s+create\b"]}))
     emit(leader / "settings.json", role_settings(leader_role))
-    emit(leader / "hooks" / "hooks.json", hooks_json([("PreToolUse", GUARD_EVENTS, "scope-guard"), ("Stop", None, "review-gate")]))
+    emit(leader / "hooks" / "hooks.json", hooks_json([("PreToolUse", GUARD_EVENTS, "scope-guard"), ("PreToolUse", "Agent|Task", "agent-gate"),
+                                                       ("PostToolUse", "Agent|Task", "agent-gate"), ("Stop", None, "review-gate")]))
+    emit(leader / "hooks" / "agent-gate.py", (SHARED / "agent-gate.py").read_text(), True)
+    for key, r in ROLES.items():  # nhân viên là subagent của leader; quyền theo agent_type nên mỗi vai trò có file scope riêng
+        emit(leader / "roles" / f"{key}.json", j({"role": key, "alias": r["alias"], "write": r["write"], "deny_write": r["deny_write"],
+                                                  "deny_read": r.get("deny_read", []), "deny_commands": r["deny_commands"],
+                                                  **{k: r[k] for k in ("allow_commands", "deny_ext") if k in r}}))
+        emit(leader / "agents" / f"{key}.md", member_agent_md(key, r))
     emit(leader / "hooks" / "scope-guard.py", (SHARED / "scope-guard.py").read_text(), True)
     emit(leader / "hooks" / "review-gate.py", (SHARED / "review-gate.py").read_text(), True)
     for sname, desc, steps in LEADER_SKILLS:

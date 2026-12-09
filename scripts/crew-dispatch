@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""crew-dispatch: leader giao việc cho nhân viên (vai trò) và nhận kết quả.
+"""crew-dispatch: công cụ phụ của leader. Nhân viên là sub-agent trong CHÍNH session leader (công cụ Agent, hiện trong bản đồ agent);
+lệnh này lo phần còn lại: đánh giá bắt buộc, nhờ phòng khác, menu và chỉ dẫn.
 
-  crew-dispatch run <vai-trò> "<việc>"      chạy nhân viên không giao diện trong worktree riêng, in tóm tắt và nhánh
   crew-dispatch ask <phòng> "<yêu cầu>"     nhờ leader phòng khác (độ sâu tối đa 1)
-  crew-dispatch review <nhánh> <dat|khong-dat> "<nhận xét và đề xuất tối ưu>"   BẮT BUỘC cho mỗi nhánh nhân viên trước khi merge/mở PR
-  crew-dispatch pending                     liệt kê nhánh nhân viên chưa được leader đánh giá
-  crew-dispatch consult <vai-trò> "<câu hỏi>"   nhân viên hỏi đồng nghiệp CÙNG phòng; người được hỏi chỉ trả lời, không sửa gì
+  crew-dispatch review <nhánh> <dat|khong-dat> "<nhận xét và đề xuất tối ưu>"   BẮT BUỘC cho mỗi việc của nhân viên (mã như backend-1) trước khi merge/mở PR
+  crew-dispatch pending                     liệt kê việc của nhân viên chưa được leader đánh giá
+  crew-dispatch members <phòng>             in các vai trò đã cài của phòng (dùng bởi cc-auto)
+  crew-dispatch mcp <phòng>                 in cấu hình MCP gộp của phòng (dùng bởi cc-auto)
   crew-dispatch list                        in mã các phòng ban đã cài nhân viên, mỗi dòng một mã (dùng bởi cc-auto --all)
   crew-dispatch choose                      menu chọn phòng ban, in mã phòng (dùng bởi cc-auto)
   crew-dispatch prompt <phòng> [từ-phòng "<yêu cầu>"]   in chỉ dẫn hệ thống cho leader (dùng bởi cc-auto)
 
-Nhân viên chạy với ĐÚNG plugin và quyền của vai trò, chế độ tự động (GUARDRAILS_AUTO=1), trong worktree
-NGOÀI dự án. Lệnh này không tự merge, không push: leader xem diff bằng git rồi quyết.
+`ask` chạy leader phòng khác không giao diện (claude -p) trong worktree NGOÀI dự án; leader đó cũng điều phối nhân viên bằng sub-agent.
+Lệnh này không tự merge, không push.
 Biến môi trường: CREW_RUN (mã lần chạy, để đếm), CREW_DISPATCH_MAX (mặc định 12 lần giao việc mỗi lần chạy),
 CREW_TIMEOUT (giây mỗi việc, mặc định 1800), CREW_DEPTH (độ sâu leader hỏi leader), CLAUDE_BIN, CREW_WORK_DIR, CREW_ROOT.
 """
@@ -101,10 +102,12 @@ def accepted_risk() -> bool:
     return Path(os.environ.get("CREW_CONSENT") or Path.home() / ".claude" / "crew-risk-accepted").is_file()
 
 
-def run_agent(plugin_dir: Path, prompt: str, cwd: Path, name: str, extra_env: dict):
+def run_agent(plugin_dir: Path, prompt: str, cwd: Path, name: str, extra_env: dict, mcp: dict | None = None):
     claude = os.environ.get("CLAUDE_BIN", "claude")
     cmd = [claude, "-p", prompt, "--plugin-dir", str(plugin_dir), "--settings", str(plugin_dir / "settings.json"),
            "--name", name, "--permission-mode", "bypassPermissions" if accepted_risk() else "auto"]
+    if mcp and mcp.get("mcpServers"):
+        cmd += ["--mcp-config", json.dumps(mcp)]
     env = {**os.environ, "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(cwd), **extra_env}
     if accepted_risk():
         env["CREW_FULL_ACCESS"] = "1"
@@ -119,7 +122,7 @@ def run_agent(plugin_dir: Path, prompt: str, cwd: Path, name: str, extra_env: di
 
 def review_file() -> Path:
     clean = lambda v, d: re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get(v, d)) or d
-    return ROOT / ".claude" / "crew-state" / f"review-{clean('CREW_RUN', 'manual')}-{clean('CREW_DEPT', 'none')}.json"
+    return ROOT / ".claude" / "crew-state" / f"review-{clean('CREW_RUN', 'manual')}-{clean('CREW_DEPT', 'none')}.json"  # cùng tên với guardlib.review_path
 
 
 def load_reviews() -> dict:
@@ -143,7 +146,7 @@ def cmd_review(branch: str, verdict: str, note: str) -> int:
         fail("Chỉ leader đánh giá kết quả của nhân viên.", 4)
     data = load_reviews()
     if branch not in data:
-        fail(f"Không có nhánh {branch!r} trong lần chạy này. Nhánh chờ đánh giá: {', '.join(b for b, v in data.items() if v.get('status') == 'pending') or '(không có)'}")
+        fail(f"Không có việc {branch!r} trong lần chạy này. Việc chờ đánh giá: {', '.join(b for b, v in data.items() if v.get('status') == 'pending') or '(không có)'}")
     if verdict not in ("dat", "khong-dat"):
         fail("Kết luận phải là `dat` hoặc `khong-dat`.")
     if len(note.strip()) < 20 or len(note) > MAX_TEXT:
@@ -168,77 +171,6 @@ def report(role_label: str, dept: str, repo: Path, path: Path, branch: str, base
     return 0 if rc == 0 else 1
 
 
-MEMBER_PROMPT = """Bạn là nhân viên vai trò {role}{dept} do leader giao việc.
-
-Việc: {task}
-{colleagues}
-Quy tắc: làm trong nhánh hiện tại; chỉ sửa trong phạm vi vai trò của bạn; commit khi xong; KHÔNG push, KHÔNG mở Pull Request (leader làm); \
-việc nào cần quyết định hay thông tin còn thiếu thì ghi vào QUESTIONS.md. Cuối cùng viết BÁO CÁO BÀN GIAO gửi leader, bắt buộc gồm: đã làm gì, file nào đổi, đã kiểm tra thế nào, còn gì chưa chắc, đã hỏi đồng nghiệp gì (nếu có), và ĐỀ XUẤT TỐI ƯU (cách làm tốt hơn, rủi ro, việc nên làm tiếp; nếu thật sự không có thì nói rõ vì sao). Leader sẽ đánh giá kết quả của bạn."""
-
-COLLEAGUES = """
-Đồng nghiệp cùng phòng (hỏi khi việc chạm tới chuyên môn của họ, bằng `crew-dispatch consult <vai-trò> "<câu hỏi>"`; commit phần đang làm trước để họ thấy; họ chỉ trả lời, không sửa code của bạn; không hỏi vòng vèo, tối đa vài câu):
-{members}
-"""
-
-CONSULT_PROMPT = """Bạn là {role}{dept}. Đồng nghiệp {asker} cùng phòng hỏi bạn. Chỉ TRẢ LỜI, bằng kiến thức chuyên môn của vai trò bạn và bằng cách đọc code hiện có; KHÔNG sửa file, KHÔNG commit, KHÔNG hỏi tiếp ai khác. Trả lời ngắn, cụ thể, nêu rủi ro nếu có.
-
-Câu hỏi: {question}"""
-
-
-def cmd_run(role: str, task: str) -> int:
-    if os.environ.get("CREW_ROLE"):
-        fail("Nhân viên không giao việc cho nhân viên khác. Hỏi đồng nghiệp bằng `crew-dispatch consult`, hoặc báo leader.", 4)
-    leader_dept = os.environ.get("CREW_DEPT", "")
-    if leader_dept and role not in installed_members(leader_dept):
-        fail(f"{role} không thuộc phòng {leader_dept}. Việc của phòng khác nhờ trưởng phòng đó bằng `crew-dispatch ask`.", 4)
-    if not NAME_RE.match(role) or role not in load(ROOT / ".claude" / "crew.lock.json").get("roles", []):
-        fail(f"Vai trò {role!r} chưa cài. Đã cài: {', '.join(load(ROOT / '.claude' / 'crew.lock.json').get('roles', [])) or '(không có)'}")
-    plugin = CREW / "plugins" / f"role-{role}"
-    if not (plugin / "settings.json").exists():
-        fail(f"Không thấy plugin của vai trò {role} trong .claude/crew.")
-    if not task.strip() or len(task) > MAX_TEXT:
-        fail(f"Việc phải có nội dung và không quá {MAX_TEXT} ký tự.")
-    need_claude()
-    bump_counter()
-    dept = dept_of(role)
-    repo, path, branch, base = make_worktree(role, Path.cwd())
-    mates = [m for m in installed_members(dept) if m != role] if dept else []
-    colleagues = COLLEAGUES.format(members="\n".join(role_summary(m) for m in mates)) if mates else ""
-    prompt = MEMBER_PROMPT.format(role=role, dept=f" (phòng {dept})" if dept else "", task=task.strip(), colleagues=colleagues)
-    rc, text = run_agent(plugin, prompt, path, branch.split("/", 1)[1], {"CREW_ROLE": role, "CREW_DEPTH": "0"})
-    reviews = load_reviews()
-    reviews[branch] = {"role": role, "status": "pending", "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    save_reviews(reviews)  # nhân viên xong là phải qua leader: chưa đánh giá thì leader không merge/mở PR được (hook scope-guard)
-    code = report(role, dept, repo, path, branch, base, rc, text)
-    print(f"--- BẮT BUỘC: leader đánh giá nhánh này rồi mới tiếp tục ---\ncrew-dispatch review {branch} <dat|khong-dat> \"<nhận xét + đề xuất tối ưu>\"")
-    return code
-
-
-def cmd_consult(role: str, question: str) -> int:
-    asker = os.environ.get("CREW_ROLE", "")
-    if not asker:
-        fail("Chỉ nhân viên (do leader giao việc) mới dùng consult.", 4)
-    if os.environ.get("CREW_CONSULT"):
-        fail("Người được hỏi chỉ trả lời, không hỏi tiếp.", 4)
-    dept = dept_of(asker)
-    if not NAME_RE.match(role) or role == asker or role not in installed_members(dept):
-        fail(f"Chỉ hỏi được đồng nghiệp cùng phòng {dept or '(không rõ)'}: {', '.join(m for m in installed_members(dept) if m != asker) or '(không có ai)'}.")
-    if not question.strip() or len(question) > MAX_TEXT:
-        fail(f"Câu hỏi phải có nội dung và không quá {MAX_TEXT} ký tự.")
-    need_claude()
-    bump_counter()
-    repo, path, branch, base = make_worktree(f"consult-{role}", Path.cwd())  # từ HEAD của người hỏi: thấy phần đã commit
-    prompt = CONSULT_PROMPT.format(role=role, dept=f" (phòng {dept})", asker=asker, question=question.strip())
-    try:
-        rc, text = run_agent(CREW / "plugins" / f"role-{role}", prompt, path, branch.split("/", 1)[1], {"CREW_ROLE": role, "CREW_CONSULT": "1"})
-    finally:
-        git("worktree", "remove", "--force", str(path), cwd=repo)
-        git("branch", "-D", branch, cwd=repo)
-    print(f"Trả lời của {role}:")
-    print(text[:MAX_REPLY] + (" ...(cắt bớt)" if len(text) > MAX_REPLY else ""))
-    return 0 if rc == 0 else 1
-
-
 def installed_members(slug: str) -> list:
     have = load(ROOT / ".claude" / "crew.lock.json").get("roles", [])
     return [m for m in departments().get(slug, {}).get("members", []) if m in have]
@@ -254,31 +186,31 @@ def role_summary(role: str) -> str:
 
 
 LEADER_PROMPT = """Bạn là TRƯỞNG PHÒNG {name} ({slug}). {description}
-Bạn không tự viết code hay nội dung; bạn nhận việc, chia việc, kiểm kết quả và chịu trách nhiệm kết quả của phòng.
+Bạn là session DUY NHẤT nói chuyện với người dùng và nhận task của họ. Bạn không tự viết code hay nội dung; bạn chia việc, điều phối nhân viên, đánh giá kết quả và chịu trách nhiệm kết quả của phòng.
 
-Nhân viên của phòng (chỉ giao cho họ qua `crew-dispatch run <vai-trò> "<việc>"`):
+Nhân viên của phòng là các sub-agent trong bản đồ agent của session này. Giao việc bằng công cụ Agent với subagent_type là tên vai trò (có thể kèm tiền tố `dept-leader:`) và `name` là tên vai trò (để đồng nghiệp gọi nhau bằng SendMessage):
 {members}
 
 Các phòng khác (chỉ nhờ qua trưởng phòng của họ bằng `crew-dispatch ask <mã-phòng> "<yêu cầu>"`; KHÔNG giao việc trực tiếp cho nhân viên phòng khác):
 {others}
 
 Quy trình cho mỗi task của người dùng:
-1. Hiểu task, tách thành các việc nhỏ theo chuyên môn (viết nội dung, giao diện, test...). Việc nào chưa rõ thì hỏi người dùng trước.
-2. Giao từng việc bằng `crew-dispatch run`, kèm bối cảnh và TIÊU CHÍ XONG cụ thể. Ghi bảng việc, người làm, trạng thái, phương án đang dùng vào BOARD.md. Nhân viên có thể hỏi nhau (`crew-dispatch consult`) khi việc chạm chuyên môn của nhau; việc nào cần nhiều vai trò phối hợp thì nói rõ ai cần hỏi ai.
-3. Mọi nhân viên làm xong đều gửi báo cáo bàn giao kèm đề xuất tối ưu cho bạn. Đọc kết quả trả về (gồm các câu họ đã hỏi đồng nghiệp), xem thay đổi bằng `git diff <nhánh gốc>...<nhánh nhân viên>`. Nếu phòng có nhân viên kiểm thử, giao việc kiểm thử cho họ; nếu không, tự rà diff theo tiêu chí.
-4. BẮT BUỘC đánh giá từng nhánh nhân viên bằng `crew-dispatch review <nhánh> <dat|khong-dat> "<lý do + đề xuất tối ưu>"` (xem còn nhánh nào chưa đánh giá bằng `crew-dispatch pending`). Chưa đánh giá hết thì hệ thống chặn `git merge` và `gh pr create`. Đề xuất tối ưu: chọn cái đáng làm thì giao lại nhân viên làm tiếp, phần còn lại ghi vào PR cho người dùng. ĐẠT hay KHÔNG ĐẠT đều nêu lý do. KHÔNG ĐẠT thì làm lần lượt:
-   a. Trả lại đúng nhân viên đó kèm nhận xét cụ thể, làm lại; tối đa 2 vòng cho mỗi phương án.
-   b. Vẫn không đạt: KHÔNG lặp lại cách cũ. Tự nghĩ MỘT phương án khác (nêu rõ khác ở đâu và vì sao), giao lại cho nhân viên bằng `crew-dispatch run` mới: họ làm lại TỪ ĐẦU theo phương án mới (nhánh mới, không dựa trên nhánh cũ). Lại có tối đa 2 vòng sửa cho phương án mới.
-   c. Tối đa 2 phương án mới. Hết mà vẫn chưa đạt thì chọn kết quả tốt nhất trong các lần làm, nói rõ chỗ chưa đạt trong PR và QUESTIONS.md để người dùng quyết.
+1. Hiểu task, tách thành các việc nhỏ theo chuyên môn. Việc nào chưa rõ thì hỏi người dùng trước.
+2. Giao từng việc bằng công cụ Agent, kèm bối cảnh và TIÊU CHÍ XONG cụ thể. Việc độc lập thì giao song song trong một lượt. Ghi bảng việc, người làm, trạng thái, phương án đang dùng vào BOARD.md. Việc cần nhiều vai trò phối hợp thì nói rõ ai hỏi ai (họ trao đổi bằng SendMessage).
+3. Mọi nhân viên làm xong đều gửi báo cáo bàn giao kèm đề xuất tối ưu cho bạn. Đọc kỹ, xem thay đổi bằng `git diff`. Nếu phòng có nhân viên kiểm thử, giao việc kiểm thử cho họ; nếu không, tự rà diff theo tiêu chí.
+4. BẮT BUỘC đánh giá từng việc bằng `crew-dispatch review <mã> <dat|khong-dat> "<lý do + đề xuất tối ưu>"` (mã do hệ thống báo sau mỗi việc; xem còn việc nào chưa đánh giá bằng `crew-dispatch pending`). Chưa đánh giá hết thì hệ thống chặn `git merge`, `gh pr create` và không cho dừng. Đề xuất tối ưu: cái đáng làm thì giao lại nhân viên, phần còn lại ghi vào PR. KHÔNG ĐẠT thì làm lần lượt:
+   a. Giao lại đúng nhân viên đó kèm nhận xét cụ thể, làm lại; tối đa 2 vòng cho mỗi phương án.
+   b. Vẫn không đạt: KHÔNG lặp lại cách cũ. Tự nghĩ MỘT phương án khác (nêu rõ khác ở đâu và vì sao), giao lại để họ làm lại TỪ ĐẦU theo phương án mới (bảo họ bỏ hướng cũ, `git revert` hoặc `git checkout` phần đã làm). Lại có tối đa 2 vòng sửa cho phương án mới.
+   c. Tối đa 2 phương án mới. Hết mà vẫn chưa đạt thì chọn kết quả tốt nhất, nói rõ chỗ chưa đạt trong PR và QUESTIONS.md để người dùng quyết.
    Ghi mỗi lần làm (phương án, kết quả, lý do đạt hay không) vào BOARD.md để người dùng thấy cả quá trình.
-5. Việc ĐẠT: tạo nhánh `agent/{slug}-<ngày-giờ>` từ nhánh hiện tại (`git switch -c`), rồi `git merge --no-ff <nhánh nhân viên>` vào đó. Xung đột thì `git merge --abort` và giao lại cho nhân viên rebase, bạn không tự sửa code.
-6. Xong hết: push nhánh `agent/...` đó và mở Pull Request bằng `gh pr create` (mô tả: task, ai làm gì, kết quả kiểm, rủi ro còn lại). KHÔNG merge PR, KHÔNG push main: người dùng là người xác nhận. Báo người dùng link PR rồi dừng.
+5. Mọi nhân viên làm việc trong cùng thư mục làm việc của bạn (worktree riêng, không phải cây chính của người dùng). Khi tất cả đã được đánh giá: `git switch -c agent/{slug}-<ngày-giờ>` rồi `git add -A` và `git commit` phần chưa commit.
+6. Push nhánh `agent/...` đó và mở Pull Request bằng `gh pr create` (mô tả: task, ai làm gì, kết quả kiểm, đề xuất tối ưu chưa làm, rủi ro còn lại). KHÔNG merge PR, KHÔNG push main: người dùng là người xác nhận. Báo người dùng link PR rồi dừng.
 
-Giới hạn: tối đa {limit} lần giao việc và hỏi đồng nghiệp mỗi lần chạy (đã gồm cả làm lại); hết thì dừng và báo người dùng; việc cần quyết định hay thông tin còn thiếu ghi vào QUESTIONS.md; không đọc hay chép secret."""
+Giới hạn: tối đa {limit} lần giao việc mỗi lần chạy (đã gồm cả làm lại); hết thì dừng và báo người dùng; việc cần quyết định hay thông tin còn thiếu ghi vào QUESTIONS.md; không đọc hay chép secret."""
 
 ASKED_SUFFIX = """
 
-ĐÂY LÀ YÊU CẦU TỪ TRƯỞNG PHÒNG {from_dept}, chạy không giao diện. Làm đúng yêu cầu bằng nhân viên của phòng bạn, kiểm kết quả như quy trình, nhưng KHÔNG mở Pull Request và KHÔNG nhờ phòng khác nữa. \
+ĐÂY LÀ YÊU CẦU TỪ TRƯỞNG PHÒNG {from_dept}, chạy không giao diện. Làm đúng yêu cầu bằng nhân viên (sub-agent) của phòng bạn, kiểm kết quả như quy trình, nhưng KHÔNG mở Pull Request và KHÔNG nhờ phòng khác nữa. \
 Trả lời ngắn: kết quả, tên nhánh cần tích hợp, điều chưa chắc.
 
 Yêu cầu: {request}"""
@@ -322,6 +254,26 @@ def cmd_choose() -> int:
     return 0
 
 
+def mcp_config(slug: str) -> dict:
+    """Gộp MCP của các vai trò trong phòng (plugin của sub-agent không mang được MCP, nên session leader nạp hết)."""
+    servers = {}
+    for m in installed_members(slug):
+        servers.update(load(CREW / "plugins" / f"role-{m}" / ".mcp.json").get("mcpServers", {}))
+    return {"mcpServers": servers}
+
+
+def cmd_members(slug: str) -> int:
+    check_dept(slug)
+    print("\n".join(installed_members(slug)))
+    return 0
+
+
+def cmd_mcp(slug: str) -> int:
+    check_dept(slug)
+    print(json.dumps(mcp_config(slug), ensure_ascii=False))
+    return 0
+
+
 def cmd_ask(slug: str, request: str) -> int:
     check_dept(slug)
     if not request.strip() or len(request) > MAX_TEXT:
@@ -338,7 +290,7 @@ def cmd_ask(slug: str, request: str) -> int:
     bump_counter()
     repo, path, branch, base = make_worktree(f"leader-{slug}", Path.cwd())
     env = {"CREW_DEPT": slug, "CREW_DEPTH": str(depth + 1), "PATH": f"{ROOT / '.claude' / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"}
-    rc, text = run_agent(CREW / "plugins" / "dept-leader", leader_prompt(slug, from_dept, request), path, branch.split("/", 1)[1], env)
+    rc, text = run_agent(CREW / "plugins" / "dept-leader", leader_prompt(slug, from_dept, request), path, branch.split("/", 1)[1], env, mcp_config(slug))
     return report(f"trưởng phòng {slug}", slug, repo, path, branch, base, rc, text)
 
 
@@ -357,10 +309,10 @@ def main() -> int:
         return cmd_pending()
     if len(argv) == 4 and argv[0] == "review":
         return cmd_review(argv[1], argv[2], argv[3])
-    if len(argv) == 3 and argv[0] == "consult":
-        return cmd_consult(argv[1], argv[2])
-    if len(argv) == 3 and argv[0] == "run":
-        return cmd_run(argv[1], argv[2])
+    if len(argv) == 2 and argv[0] == "members":
+        return cmd_members(argv[1])
+    if len(argv) == 2 and argv[0] == "mcp":
+        return cmd_mcp(argv[1])
     print(__doc__)
     return 2
 

@@ -1,0 +1,15 @@
+{
+  "role": "lead",
+  "alias": "cc-lead",
+  "write": [
+    "docs/adr/**",
+    "CHANGELOG.md"
+  ],
+  "deny_write": [],
+  "deny_read": [],
+  "deny_commands": [
+    "^git\\s+(-\\S+\\s+)*push\\b",
+    "^git\\s+(-\\S+\\s+)*commit\\b",
+    "^gh\\s+pr\\s+merge\\b"
+  ]
+}

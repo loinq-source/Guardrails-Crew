@@ -1,5 +1,9 @@
 # Changelog
 
+## Chưa phát hành
+
+- Mô hình phòng ban đổi: mỗi phòng chỉ có MỘT session leader; nhân sự là sub-agent trong bản đồ agent của session đó (công cụ Agent), không còn mỗi người một tiến trình `claude -p`. Bỏ `crew-dispatch run` và `consult` (nhân sự hỏi nhau bằng SendMessage). Hook `scope-guard` của leader áp quyền đúng vai trò theo `agent_type`; hook `agent-gate` chỉ cho giao việc cho nhân sự của phòng, không cho lồng nhau, đếm trần giao việc và ghi việc chờ đánh giá (mã như `backend-1`). `cc-auto` nạp gộp MCP của phòng; bản app tự ghi agent, hook và MCP vào worktree. Thêm `crew-dispatch members` và `mcp`. Chưa thử trên Claude Code thật.
+
 ## 1.10.0
 
 - Nhân viên làm xong BẮT BUỘC gửi leader: báo cáo bàn giao kèm đề xuất tối ưu (trong chỉ dẫn của nhân viên), mỗi nhánh được ghi "chờ đánh giá". Leader phải chạy `crew-dispatch review <nhánh> <dat|khong-dat> "<lý do + đề xuất tối ưu>"` cho từng nhánh (nhận xét tối thiểu 20 ký tự); còn nhánh chưa đánh giá thì hook chặn `git merge` và `gh pr create` của leader. `crew-dispatch pending` liệt kê nhánh còn chờ. Nhân viên không tự đánh giá được.

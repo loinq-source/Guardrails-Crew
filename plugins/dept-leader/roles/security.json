@@ -1,0 +1,13 @@
+{
+  "role": "security",
+  "alias": "cc-sec",
+  "write": [
+    "reports/security/**"
+  ],
+  "deny_write": [],
+  "deny_read": [],
+  "deny_commands": [
+    "^git\\s+(-\\S+\\s+)*commit\\b",
+    "^git\\s+(-\\S+\\s+)*push\\b"
+  ]
+}

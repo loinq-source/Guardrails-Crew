@@ -120,10 +120,21 @@ if [ -n "$slug" ]; then
       WT="$ROOT/.claude/worktrees/$NAME"
       git -C "$ROOT" worktree add -q -b "worktree-$NAME" "$WT" || {{ echo "không tạo được worktree $WT" >&2; exit 1; }}
       mkdir -p "$WT/.claude"
-      python3 - "$WT/.claude/settings.local.json" "$slug" "$NAME-$$" "$ROOT/.claude/bin" "$FULL" <<'PY'
+      PLUGIN="$ROOT/.claude/crew/plugins/dept-leader"
+      mkdir -p "$WT/.claude/agents"
+      for m in $(python3 "$DISPATCH" members "$slug"); do cp "$PLUGIN/agents/$m.md" "$WT/.claude/agents/$m.md"; done
+      python3 "$DISPATCH" mcp "$slug" > "$WT/.mcp.json" 2>/dev/null || true
+      python3 - "$WT/.claude/settings.local.json" "$slug" "$NAME-$$" "$ROOT/.claude/bin" "$FULL" "$PLUGIN" <<'PY'
 import json, sys
-path, dept, run, bindir, full = sys.argv[1:6]
-conf = {{"env": {{"GUARDRAILS_AUTO": "1", "CREW_DEPT": dept, "CREW_RUN": run, "PATH": bindir + ":" + __import__("os").environ["PATH"]}}}}
+path, dept, run, bindir, full, plugin = sys.argv[1:7]
+conf = {{"env": {{"GUARDRAILS_AUTO": "1", "CREW_DEPT": dept, "CREW_RUN": run, "PATH": bindir + ":" + __import__("os").environ["PATH"]}},
+        "enableAllProjectMcpServers": True}}
+hook = lambda name: {{"type": "command", "command": 'python3 "' + plugin + '/hooks/' + name + '.py" || exit 2'}}
+conf["hooks"] = {{
+    "PreToolUse": [{{"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [hook("scope-guard")]}},
+                   {{"matcher": "Agent|Task", "hooks": [hook("agent-gate")]}}],
+    "PostToolUse": [{{"matcher": "Agent|Task", "hooks": [hook("agent-gate")]}}],
+    "Stop": [{{"hooks": [hook("review-gate")]}}]}}
 if full:
     conf["env"]["CREW_FULL_ACCESS"] = "1"
     conf["permissions"] = {{"defaultMode": "bypassPermissions"}}
@@ -141,7 +152,10 @@ PY
     fi
   fi
   export GUARDRAILS_AUTO=1 ${{FULL:+CREW_FULL_ACCESS=1}} CREW_DEPT="$slug" CREW_RUN="$NAME-$$" PATH="$ROOT/.claude/bin:$PATH"
-  exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode "$PERM" --name "$NAME" \
+  MCP_ARGS=()
+  MCP_JSON="$(python3 "$DISPATCH" mcp "$slug" 2>/dev/null || true)"
+  case "$MCP_JSON" in *'"command"'*|*'"url"'*) MCP_ARGS=(--mcp-config "$MCP_JSON") ;; esac
+  exec "${{CLAUDE_BIN:-claude}}" --worktree "$NAME" --permission-mode "$PERM" --name "$NAME" ${{MCP_ARGS[@]+"${{MCP_ARGS[@]}}"}} \
     --plugin-dir "$ROOT/.claude/crew/plugins/dept-leader" --settings "$ROOT/.claude/crew/plugins/dept-leader/settings.json" \
     --append-system-prompt "$PROMPT" "$@"
 fi

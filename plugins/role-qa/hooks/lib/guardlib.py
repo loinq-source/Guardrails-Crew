@@ -552,10 +552,30 @@ SECRET_CMD_RES = [(re.compile(p, re.IGNORECASE), why) for p, why in [
 ]]
 
 
-def pending_reviews(root: str) -> list[str]:
-    """Nhánh nhân viên đã xong nhưng leader chưa đánh giá (trạng thái do crew-dispatch ghi)."""
+def review_path(root: str) -> str:
     clean = lambda v, d: re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get(v, d)) or d
-    path = os.path.join(root, ".claude", "crew-state", f"review-{clean('CREW_RUN', 'manual')}-{clean('CREW_DEPT', 'none')}.json")
+    return os.path.join(root, ".claude", "crew-state", f"review-{clean('CREW_RUN', 'manual')}-{clean('CREW_DEPT', 'none')}.json")
+
+
+def record_pending_review(root: str, role: str, description: str) -> str:
+    """Nhân viên vừa xong một việc: ghi 'chờ đánh giá' và trả về mã (vd backend-2) để leader dùng với crew-dispatch review."""
+    path = review_path(root)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    key = f"{role}-{sum(1 for v in data.values() if v.get('role') == role) + 1}"
+    data[key] = {"role": role, "task": description[:200], "status": "pending", "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+    return key
+
+
+def pending_reviews(root: str) -> list[str]:
+    """Việc của nhân viên đã xong nhưng leader chưa đánh giá (trạng thái do hook agent-gate và crew-dispatch ghi)."""
+    path = review_path(root)
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -983,7 +1003,12 @@ def scope_check(scope: dict, event: dict, mode: str):
 
 def scope_guard_main(mode: str = "default") -> None:
     event = read_event()
-    scope = load_scope(Path(__file__).resolve().parent.parent.parent / "scope.json")
+    plugin_root = Path(__file__).resolve().parent.parent.parent
+    scope_file = plugin_root / "scope.json"
+    agent_type = str(event.get("agent_type") or "").split(":")[-1]
+    if agent_type and (plugin_root / "roles" / f"{agent_type}.json").is_file():  # nhân viên (subagent) bị ràng buộc theo đúng vai trò
+        scope_file = plugin_root / "roles" / f"{agent_type}.json"
+    scope = load_scope(scope_file)
     problem = scope_check(scope, event, mode)
     if problem:
         deny(problem[0], incident=problem[1])

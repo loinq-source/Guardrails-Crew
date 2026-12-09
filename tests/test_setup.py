@@ -258,6 +258,12 @@ class SetupFlowTests(unittest.TestCase):
         local = json.loads((folder / ".claude" / "settings.local.json").read_text())
         self.assertEqual(local["env"]["GUARDRAILS_AUTO"], "1")
         self.assertEqual(local["env"]["CREW_DEPT"], "ky-thuat")
+        agents = sorted(p.stem for p in (folder / ".claude" / "agents").glob("*.md"))
+        self.assertEqual(agents, ["backend", "qa"])  # chỉ nhân viên đã cài của phòng, phòng khác (ba) không có
+        hooks = json.dumps(local["hooks"])
+        for name in ("scope-guard", "agent-gate", "review-gate"):
+            self.assertIn(f"/hooks/{name}.py", hooks)
+        self.assertEqual(json.loads((folder / ".mcp.json").read_text()).keys(), {"mcpServers"})
         res = subprocess.run([auto, "--all", "--app"], capture_output=True, text=True, env=env, cwd=root, stdin=subprocess.DEVNULL)
         self.assertEqual(res.returncode, 2)
 
