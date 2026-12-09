@@ -58,6 +58,33 @@ def offer_managed(a, py: str) -> int:
     return rc or step("Kiểm tra lại", [py, str(S / "doctor"), "--project", a.target, "--require-managed"])
 
 
+def register_app_commands(a) -> None:
+    """Đăng ký plugin `crew` (lệnh /crew:*) trong Claude Code để ứng dụng thấy lệnh. Lỗi chỉ báo, không làm hỏng cài đặt."""
+    claude = os.environ.get("CLAUDE_BIN") or ("" if a.home else "claude")  # test (--home) không đụng cấu hình thật
+    if a.dry_run or a.no_app or not claude:
+        return
+    if sys.stdin.isatty():  # trên terminal thì hỏi, mặc định là có; không có người ngồi máy thì làm luôn (chỉ thêm lệnh, không bật hook)
+        ans = input("\nBật lệnh /crew:* cho ứng dụng (VS Code, desktop)? Chỉ thêm các lệnh, không bật hook vai trò. [Y/n] ").strip().lower()
+        if ans not in ("", "y", "yes", "có", "co"):
+            print("Bỏ qua. Bật sau bằng: claude plugin marketplace add " + str(REPO) + " && claude plugin install crew@guardrails-crew")
+            return
+    manual = f"  claude plugin marketplace add {REPO}\n  claude plugin install crew@guardrails-crew"
+    run = lambda *args: subprocess.run([claude, "plugin", *args], capture_output=True, text=True)
+    try:
+        run("marketplace", "add", str(REPO))  # nguồn là bản clone đúng tag này; đã có thì bỏ qua lỗi
+        run("marketplace", "update", "guardrails-crew")
+        done = run("install", "crew@guardrails-crew", "--scope", "user")
+        if done.returncode == 0:
+            run("update", "crew@guardrails-crew", "--scope", "user")
+    except FileNotFoundError:
+        print(f"\nKhông thấy lệnh `{claude}`; muốn dùng /crew:* trong ứng dụng thì chạy:\n{manual}")
+        return
+    if done.returncode == 0:
+        print("\nĐã bật lệnh /crew:* cho ứng dụng (VS Code, desktop). Mở session mới hoặc gõ /reload-plugins để thấy.")
+    else:
+        print("\nChưa bật được lệnh /crew:* cho ứng dụng: " + (done.stdout + done.stderr).strip()[-300:] + f"\nThử tay:\n{manual}")
+
+
 SHIM_MARK = "# guardrails-crew shim"
 SHIM = """#!/usr/bin/env bash
 {mark}: tìm bản cài từ thư mục hiện tại đi lên, rồi tới ~/.claude, và chạy lệnh {name} ở đó
@@ -97,6 +124,7 @@ def rc_file(home: Path) -> Path | None:
 
 def finish_commands(home: Path, bin_dir: Path, a) -> None:
     """Làm cho gõ `cc-be` chạy được ngay: tạo shim, nếu thư mục chưa trong PATH thì hỏi để thêm vào rc."""
+    register_app_commands(a)
     target, made, skipped = install_shims(home, bin_dir, a.dry_run)
     if skipped:
         print(f"Bỏ qua (đã có file khác trùng tên trong {target}): {', '.join(skipped)}")
@@ -152,6 +180,7 @@ def main() -> int:
     p.add_argument("--admin", action="store_true", help="cài thêm gói quản trị cho máy này (dùng sudo)")
     p.add_argument("--open-pr", action="store_true", help="tạo nhánh, commit và mở Pull Request (cần gh)")
     p.add_argument("--dry-run", action="store_true", help="chỉ in ra sẽ thay đổi gì")
+    p.add_argument("--no-app", action="store_true", help="không đăng ký lệnh /crew:* cho ứng dụng")
     p.add_argument("--home", help=argparse.SUPPRESS)  # chỉ dùng cho test
     p.add_argument("--dev", action="store_true", help="cho phép chạy từ clone không đúng tag (chỉ khi phát triển)")
     a = p.parse_args()

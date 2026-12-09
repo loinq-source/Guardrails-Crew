@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+
+- `scripts/install` và `scripts/update` tự đăng ký danh mục `guardrails-crew` (từ bản clone đúng tag) và cài plugin `crew` qua `claude plugin`, để lệnh `/crew:*` hiện trong ứng dụng mà không cần gõ `/plugin ...` tay. Trên terminal hỏi `[Y/n]` (Enter là đồng ý); không có người ngồi máy thì làm luôn; `--no-app` để bỏ qua. Chỉ cài plugin `crew`; plugin vai trò vẫn do `/crew:<vai trò>` bật cho từng dự án.
+
 ## 1.7.0
 
 - Cài xong là gõ lệnh được ngay: `scripts/install` tạo `cc-be`, `cc-qa`, `cc-auto`... trong `~/.local/bin` (tự tìm bản cài từ thư mục hiện tại đi lên, rồi tới `~/.claude`), không cần `export PATH` mỗi dự án. Chưa có `~/.local/bin` trong `PATH` thì hỏi một lần có thêm vào `~/.zshrc` không (chỉ khi chạy trên terminal và bạn đồng ý). Không ghi đè file trùng tên không phải của mình.

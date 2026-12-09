@@ -67,6 +67,41 @@ class InstallTest(unittest.TestCase):
             self.assertNotEqual(out.returncode, 0)
             self.assertIn("không thấy guardrails-crew", out.stderr)
 
+    def test_registers_app_commands_through_claude_cli(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
+            subprocess.run(["git", "init", "-q", proj], check=True)
+            log = Path(home) / "claude.log"
+            fake = Path(home) / "fake-claude"
+            fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+            fake.chmod(0o755)
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--roles", "ba", "--target", proj, "--dev", "--home", home],
+                               capture_output=True, text=True, env={**os.environ, "CLAUDE_BIN": str(fake)})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            calls = log.read_text().splitlines()
+            self.assertIn(f"plugin marketplace add {ROOT}", calls)
+            self.assertIn("plugin install crew@guardrails-crew --scope user", calls)
+            self.assertIn("/crew:*", r.stdout)
+            self.assertFalse(any("role-" in c or "common" in c for c in calls))  # chỉ bật lệnh, không bật hook vai trò cho mọi dự án
+
+    def test_no_app_flag_skips_registration(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
+            subprocess.run(["git", "init", "-q", proj], check=True)
+            fake = Path(home) / "fake-claude"
+            fake.write_text(f'#!/bin/sh\necho "$@" >> "{home}/claude.log"\n')
+            fake.chmod(0o755)
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--roles", "ba", "--target", proj, "--dev", "--home", home, "--no-app"],
+                               capture_output=True, text=True, env={**os.environ, "CLAUDE_BIN": str(fake)})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertFalse((Path(home) / "claude.log").exists())
+
+    def test_no_app_registration_in_test_mode_without_claude_bin(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
+            subprocess.run(["git", "init", "-q", proj], check=True)
+            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_BIN"}
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--roles", "ba", "--target", proj, "--dev", "--home", home],
+                               capture_output=True, text=True, env=env)
+            self.assertNotIn("/crew:*", r.stdout)
+
     def test_public_installs_into_home_not_project(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
             subprocess.run(["git", "init", "-q", proj], check=True)

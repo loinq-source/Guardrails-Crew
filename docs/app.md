@@ -6,6 +6,10 @@
 
 ## Cài một lần
 
+**Cách nhanh:** chạy lệnh cài (`scripts/install` hoặc `scripts/update`) trên máy. Nó tự đăng ký danh mục `guardrails-crew` từ bản đã tải về `~/.gc` và cài plugin `crew` (chỉ các lệnh, không bật hook vai trò cho mọi dự án). Trên terminal nó hỏi `[Y/n]` (Enter là đồng ý; `--no-app` để bỏ qua). Sau đó mở session mới trong ứng dụng là thấy `/crew:...`. Cần có lệnh `claude` trong `PATH`; nếu không có, lệnh cài in sẵn hai lệnh để chạy tay.
+
+**Cách thủ công** (khi cài không qua terminal):
+
 Trong khung chat của ứng dụng:
 
 1. `/plugin marketplace add loinq-source/Guardrails-Crew` (tên danh mục là `guardrails-crew`).
