@@ -9,7 +9,8 @@ Hai kiểu cài (hỏi khi chạy, hoặc chọn bằng --scope):
   ~/.guardrails-crew/scripts/install --roles backend,frontend,qa [--target DIR] [--leader @org/leaders] [--admin]
 
 Phải chạy từ bản clone ĐÚNG TAG (không cài từ nhánh main chưa duyệt); --dev bỏ qua kiểm tra này khi phát triển.
-Không tải gì từ internet, không đọc hay tạo secret, không sửa cấu hình shell của bạn.
+Không đọc hay tạo secret. Sau khi cài, các lệnh cc-be, cc-qa... dùng được ở mọi nơi nhờ file nhỏ (shim) trong ~/.local/bin;
+cấu hình shell (~/.zshrc, ~/.bashrc) chỉ được sửa khi bạn đồng ý trả lời "có" lúc hỏi.
 """
 import argparse
 import os
@@ -42,6 +43,83 @@ def ask_scope() -> str:
             return "local" if choice == "1" else "public"
 
 
+def offer_managed(a, py: str) -> int:
+    """Chỉ khi chạy trên terminal: hỏi cài luôn gói quản trị (cc-auto cần nó). Mặc định là không."""
+    sys.path.insert(0, str(S))
+    import crewlib
+    if a.admin or a.dry_run or not sys.stdin.isatty() or (crewlib.default_managed_dir() / "managed-settings.json").exists():
+        return 0
+    ans = input("\ncc-auto (agent tự động) cần gói quản trị của máy, cài bằng sudo. Cài luôn bây giờ? [y/N] ").strip().lower()
+    if ans not in ("y", "yes", "có", "co"):
+        print("Bỏ qua. Cần dùng cc-auto sau này thì chạy: sudo " + str(S / "install-managed"))
+        return 0
+    sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
+    rc = step("Gói quản trị (managed settings, hook bắt buộc)", [*sudo, py, str(S / "install-managed")])
+    return rc or step("Kiểm tra lại", [py, str(S / "doctor"), "--project", a.target, "--require-managed"])
+
+
+SHIM_MARK = "# guardrails-crew shim"
+SHIM = """#!/usr/bin/env bash
+{mark}: tìm bản cài từ thư mục hiện tại đi lên, rồi tới ~/.claude, và chạy lệnh {name} ở đó
+d="$PWD"
+while [ "$d" != "/" ]; do
+  [ -x "$d/.claude/bin/{name}" ] && exec "$d/.claude/bin/{name}" "$@"
+  d="$(dirname "$d")"
+done
+[ -x "$HOME/.claude/bin/{name}" ] && exec "$HOME/.claude/bin/{name}" "$@"
+echo "{name}: không thấy guardrails-crew từ thư mục này trở lên (hãy đứng trong dự án đã cài)" >&2
+exit 1
+"""
+
+
+def install_shims(home: Path, bin_dir: Path, dry_run: bool) -> tuple[Path, list[str], list[str]]:
+    """Tạo ~/.local/bin/cc-* trỏ tới bản cài gần nhất; không ghi đè file không phải của mình."""
+    names = sorted({p.name for d in (bin_dir, home / ".claude" / "bin") for p in d.glob("cc-*") if p.is_file()})
+    target = home / ".local" / "bin"
+    made, skipped = [], []
+    for name in names:
+        path = target / name
+        if path.exists() and SHIM_MARK not in path.read_text(errors="ignore"):
+            skipped.append(name)
+            continue
+        if not dry_run:
+            target.mkdir(parents=True, exist_ok=True)
+            path.write_text(SHIM.format(mark=SHIM_MARK, name=name))
+            path.chmod(0o755)
+        made.append(name)
+    return target, made, skipped
+
+
+def rc_file(home: Path) -> Path | None:
+    shell = os.path.basename(os.environ.get("SHELL", ""))
+    return {"zsh": home / ".zshrc", "bash": home / ".bashrc"}.get(shell)
+
+
+def finish_commands(home: Path, bin_dir: Path, a) -> None:
+    """Làm cho gõ `cc-be` chạy được ngay: tạo shim, nếu thư mục chưa trong PATH thì hỏi để thêm vào rc."""
+    target, made, skipped = install_shims(home, bin_dir, a.dry_run)
+    if skipped:
+        print(f"Bỏ qua (đã có file khác trùng tên trong {target}): {', '.join(skipped)}")
+    if not made:
+        return
+    print(f"\nĐã tạo lệnh {', '.join(made)} trong {target}")
+    on_path = str(target) in os.environ.get("PATH", "").split(os.pathsep)
+    if on_path:
+        print("Gõ ngay: " + made[0] + " (ở bất kỳ thư mục dự án nào đã cài)")
+        return
+    line = 'export PATH="$HOME/.local/bin:$PATH"'
+    rc = rc_file(home)
+    if rc and sys.stdin.isatty():
+        ans = input(f"{target} chưa có trong PATH. Thêm dòng `{line}` vào {rc}? [Y/n] ").strip().lower()
+        if ans in ("", "y", "yes", "có", "co"):
+            cur = rc.read_text() if rc.exists() else ""
+            if line not in cur:
+                rc.write_text(cur + ("" if cur.endswith("\n") or not cur else "\n") + line + "\n")
+            print(f"Đã thêm vào {rc}. Mở terminal mới (hoặc chạy `source {rc}`), rồi gõ `{made[0]}`.")
+            return
+    print(f"{target} chưa có trong PATH. Thêm một lần vào ~/.zshrc hoặc ~/.bashrc:\n  {line}")
+
+
 def install_public(a, py: str) -> int:
     if a.open_pr or a.leader or a.marketplace or a.target != ".":
         print("Từ chối: --target, --leader, --marketplace, --open-pr chỉ dùng khi cài local.", file=sys.stderr)
@@ -56,8 +134,11 @@ def install_public(a, py: str) -> int:
     if rc or a.dry_run:
         return rc
     rc = step("Kiểm tra", [py, str(S / "doctor"), "--project", home, *(["--require-managed"] if a.admin else [])])
-    print('\nXong. Một lần: export PATH="$HOME/.claude/bin:$PATH", rồi gõ `cc-be`, `cc-qa`... ở bất kỳ thư mục nào.'
-          if rc == 0 else "\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
+    if rc == 0:
+        finish_commands(Path(home), Path(home) / ".claude" / "bin", a)
+        print("\nXong. Gõ `cc-be`, `cc-qa`... ở bất kỳ thư mục nào.")
+    else:
+        print("\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
     return rc
 
 
@@ -100,8 +181,13 @@ def main() -> int:
     if rc or a.dry_run:
         return rc
     rc = step("Kiểm tra", [py, str(S / "doctor"), "--project", a.target, *(["--require-managed"] if a.admin else [])])
-    print("\nXong. Mở session theo vai trò (một lần: export PATH=\"$PWD/.claude/bin:$PATH\"), ví dụ `cc-be`, `cc-qa`."
-          if rc == 0 else "\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
+    if rc == 0:
+        rc = offer_managed(a, py)
+    if rc == 0:
+        finish_commands(Path(a.home) if a.home else Path.home(), Path(a.target).resolve() / ".claude" / "bin", a)
+        print("\nXong. Đứng trong dự án và gõ `cc-be`, `cc-qa`... để mở session theo vai trò.")
+    else:
+        print("\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
     return rc
 
 

@@ -2,7 +2,7 @@
 
 ## Thành viên: mở Claude Code theo vai trò
 
-Cài **local**: trong thư mục dự án, chạy một lần `export PATH="$PWD/.claude/bin:$PATH"`. Cài **public**: chạy một lần `export PATH="$HOME/.claude/bin:$PATH"` (dùng được ở mọi thư mục).
+Lệnh cài đã tạo sẵn các lệnh `cc-*` trong `~/.local/bin`, nên chỉ cần gõ. Đứng trong dự án đã cài (bản local) hoặc ở bất kỳ đâu (bản public). Nếu máy báo `command not found`, `~/.local/bin` chưa có trong `PATH`: thêm `export PATH="$HOME/.local/bin:$PATH"` vào `~/.zshrc` rồi mở terminal mới (lệnh cài cũng hỏi giúp việc này khi chạy trực tiếp trên terminal).
 
 Rồi mở bằng lệnh của vai trò bạn: (dùng lệnh teminal)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+
+- Cài xong là gõ lệnh được ngay: `scripts/install` tạo `cc-be`, `cc-qa`, `cc-auto`... trong `~/.local/bin` (tự tìm bản cài từ thư mục hiện tại đi lên, rồi tới `~/.claude`), không cần `export PATH` mỗi dự án. Chưa có `~/.local/bin` trong `PATH` thì hỏi một lần có thêm vào `~/.zshrc` không (chỉ khi chạy trên terminal và bạn đồng ý). Không ghi đè file trùng tên không phải của mình.
+- Cài local trên terminal: hỏi luôn có cài gói quản trị (sudo) không để dùng được `cc-auto` ngay; mặc định là không, và không bao giờ tự chạy sudo khi không có người trả lời.
+
 ## 1.6.0
 
 - `cc-auto --all|--dev|--ndv`: mở mỗi vai trò đã cài một session tự động riêng trong tmux (worktree riêng, quyền hẹp theo vai trò). `scope.json` của vai trò có thêm trường `group` (`dev` hoặc `ndv`).

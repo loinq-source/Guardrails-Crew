@@ -81,7 +81,7 @@ class UpdateTest(unittest.TestCase):
         proj = self.home / "proj"
         proj.mkdir()
         git("init", "-q", cwd=proj)
-        r = py(INSTALL, "--scope", "local", "--roles", "ba", "--target", str(proj), "--dev")
+        r = py(INSTALL, "--scope", "local", "--roles", "ba", "--target", str(proj), "--dev", "--home", str(self.home))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         r = py(UPDATE, "--scope", "local", "--home", str(self.home), "--target", str(proj), "--repo", self.url)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

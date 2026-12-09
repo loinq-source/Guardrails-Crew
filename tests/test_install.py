@@ -1,5 +1,6 @@
 import json
 import shutil
+import os
 import subprocess
 import sys
 import tempfile
@@ -38,9 +39,33 @@ class InstallTest(unittest.TestCase):
     def test_dev_install_then_doctor(self):
         with tempfile.TemporaryDirectory() as d:
             subprocess.run(["git", "init", "-q", d], check=True)
-            r = run(["--roles", "ba,cs", "--target", d, "--dev"])
+            with tempfile.TemporaryDirectory() as home:
+                r = run(["--roles", "ba,cs", "--target", d, "--dev", "--home", home])
             self.assertTrue((Path(d) / ".claude" / "bin" / "cc-ba").exists(), r.stdout + r.stderr)
             self.assertIn("==> Kiểm tra", r.stdout)
+
+    def test_shims_make_commands_runnable_from_anywhere(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
+            subprocess.run(["git", "init", "-q", proj], check=True)
+            sub = Path(proj) / "src" / "deep"
+            sub.mkdir(parents=True)
+            foreign = Path(home) / ".local" / "bin" / "cc-ba"
+            foreign.parent.mkdir(parents=True)
+            foreign.write_text("#!/bin/sh\necho của người dùng\n")
+            r = run(["--roles", "ba,qa", "--target", proj, "--dev", "--home", home])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("của người dùng", foreign.read_text())  # không ghi đè file không phải của mình
+            self.assertIn("Bỏ qua", r.stdout)
+            shim = Path(home) / ".local" / "bin" / "cc-qa"
+            self.assertTrue(shim.exists() and os.access(shim, os.X_OK))
+            self.assertIn("chưa có trong PATH", r.stdout)
+            env = {**os.environ, "CLAUDE_BIN": "/bin/echo", "HOME": home}
+            out = subprocess.run([str(shim)], cwd=sub, capture_output=True, text=True, env=env)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("--plugin-dir", out.stdout)
+            out = subprocess.run([str(shim)], cwd=home, capture_output=True, text=True, env=env)  # ngoài dự án và chưa cài public
+            self.assertNotEqual(out.returncode, 0)
+            self.assertIn("không thấy guardrails-crew", out.stderr)
 
     def test_public_installs_into_home_not_project(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
@@ -83,7 +108,7 @@ class InstallTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
             subprocess.run(["git", "init", "-q", proj], check=True)
             run(["--scope", "public", "--roles", "ba", "--home", home, "--dev"])
-            run(["--scope", "local", "--roles", "ba", "--target", proj, "--dev"])
+            run(["--scope", "local", "--roles", "ba", "--target", proj, "--dev", "--home", home])
             dry = run(["--scope", "public", "--home", home, "--dry-run"], un)
             self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
             self.assertTrue((Path(home) / ".claude" / "crew").exists())

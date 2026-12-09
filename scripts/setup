@@ -181,7 +181,7 @@ def install(a):
                     "approved_fingerprint": c.sha_text(manifest), "created_files": sorted(set(lock.get("created_files", [])) | set(rep.created))}
         rep.write(lock_path, c.dumps(new_lock), label=".claude/crew.lock.json")
         rep.notes.append("đã cài cho user hiện tại vào ~/.claude (mọi dự án của user này); không cài vào dự án nào")
-        rep.notes.append("thêm vào PATH: export PATH=\"$HOME/.claude/bin:$PATH\" rồi dùng " + ", ".join(sorted(bins)))
+        rep.notes.append("lệnh nằm ở ~/.claude/bin: " + ", ".join(sorted(bins)) + " (scripts/install tạo sẵn lệnh gõ trực tiếp)")
         rep.notes.append("chạy `scripts/doctor --project ~` để kiểm tra; chế độ này không có cc-auto (cần gói quản trị và dự án)")
         rep.print()
         return
@@ -234,7 +234,7 @@ def install(a):
             rep.notes.append("pre-commit install lỗi: " + (why or f"exit {done.returncode}") + hint)
     elif not a.dry_run:
         rep.notes.append("chưa có pre-commit; cài và chạy `pre-commit install` để bật lớp git")
-    rep.notes.append("thêm vào PATH: export PATH=\"$PWD/.claude/bin:$PATH\" rồi dùng " + ", ".join(sorted(k for k in bins)))
+    rep.notes.append("lệnh nằm ở .claude/bin: " + ", ".join(sorted(k for k in bins)) + " (scripts/install tạo sẵn lệnh gõ trực tiếp)")
     rep.notes.append("chạy `scripts/doctor --project .` (hoặc `setup doctor`) để kiểm tra")
     rep.print()
     if a.open_pr and not a.dry_run:

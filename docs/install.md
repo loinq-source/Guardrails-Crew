@@ -19,7 +19,7 @@ Cài công cụ từ nguồn tin cậy của công ty, đừng để AI tự t�
 ## Cài một lệnh
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.6.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.7.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
 Khi chạy, lệnh hỏi bạn chọn **một trong hai kiểu cài**:
@@ -31,7 +31,7 @@ Khi chạy, lệnh hỏi bạn chọn **một trong hai kiểu cài**:
 
 Chọn trước để khỏi bị hỏi: thêm `--scope local` hoặc `--scope public`. Chạy không có người ngồi máy (không có bàn phím) mà không có `--scope` thì mặc định là local.
 
-Kiểu **public** chỉ cài cho **user hiện tại của hệ điều hành**, không cài vào dự án nào và không động tới user khác. Nó chép bộ hook và vai trò vào `~/.claude/crew/`, thêm hook và quy tắc cấm vào `~/.claude/settings.json` (giữ nguyên phần cấu hình có sẵn của bạn) và tạo lệnh `cc-<vai trò>` trong `~/.claude/bin/`. Thêm vào `PATH` một lần: `export PATH="$HOME/.claude/bin:$PATH"`. Hạn chế của kiểu này:
+Kiểu **public** chỉ cài cho **user hiện tại của hệ điều hành**, không cài vào dự án nào và không động tới user khác. Nó chép bộ hook và vai trò vào `~/.claude/crew/`, thêm hook và quy tắc cấm vào `~/.claude/settings.json` (giữ nguyên phần cấu hình có sẵn của bạn) và tạo lệnh `cc-<vai trò>` trong `~/.claude/bin/`. Lệnh cài cũng tạo sẵn `cc-*` trong `~/.local/bin` để gõ được ngay. Hạn chế của kiểu này:
 
 - Không có `cc-auto` (agent tự động cần gói quản trị và dự án).
 - Không tạo `TASKS.md`, `QUESTIONS.md`, `CODEOWNERS`, workflow, pre-commit trong dự án; các tuỳ chọn `--target`, `--leader`, `--marketplace`, `--open-pr` không dùng được.
@@ -51,13 +51,13 @@ Các tuỳ chọn có thể nối vào cuối lệnh:
 
 Lệnh luôn cài đúng một **tag** (bản đã duyệt). Nếu bản clone không đúng tag, nó từ chối chạy. Nó không tải gì khác từ mạng và không tạo hay đọc secret.
 
-Lệnh bắt đầu bằng `rm -rf ~/.gc` nên chạy lại bao nhiêu lần cũng được (lỗi "destination path already exists" sẽ không xảy ra) và là cách nâng cấp: đổi `v1.6.0` thành tag mới rồi chạy lại. Chỉ muốn chạy lại bản đã tải thì dùng thẳng `~/.gc/scripts/install --roles ...`.
+Lệnh bắt đầu bằng `rm -rf ~/.gc` nên chạy lại bao nhiêu lần cũng được (lỗi "destination path already exists" sẽ không xảy ra) và là cách nâng cấp: đổi `v1.7.0` thành tag mới rồi chạy lại. Chỉ muốn chạy lại bản đã tải thì dùng thẳng `~/.gc/scripts/install --roles ...`.
 
 Muốn gõ ngắn hơn nữa? Thêm hàm `crew` vào `~/.zshrc` một lần:
 
 ```bash
 crew() {
-  local tag="${CREW_TAG:-v1.6.0}" dir="$HOME/.guardrails-crew-$tag"
+  local tag="${CREW_TAG:-v1.7.0}" dir="$HOME/.guardrails-crew-$tag"
   [ -d "$dir" ] || git clone -q --depth 1 -b "$tag" https://github.com/loinq-source/Guardrails-Crew "$dir" || return 1
   "$dir/scripts/install" --target "$PWD" "$@"
 }
@@ -118,7 +118,7 @@ Giữ nguyên các vai trò đã cài. Thêm `--scope local|public` để chỉ 
 Muốn cập nhật thủ công từ một tag cụ thể: checkout tag đó rồi
 
 ```bash
-scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.7.0
+scripts/setup project --target /đường/dẫn/dự-án --upgrade 1.8.0
 scripts/setup doctor --project /đường/dẫn/dự-án
 ```
 

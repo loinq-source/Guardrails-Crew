@@ -9,10 +9,10 @@ Gồm 14 vai trò: 8 vai trò viết code (backend, frontend, mobile, qa, devops
 Chạy trong thư mục dự án cần cài:
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.6.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.7.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
-Lệnh này tải đúng bản `v1.6.0`, hỏi bạn cài **local** (vào dự án) hay **public** (vào `~/.claude` của user hiện tại, dùng ở mọi dự án), rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
+Lệnh này tải đúng bản `v1.7.0`, hỏi bạn cài **local** (vào dự án) hay **public** (vào `~/.claude` của user hiện tại, dùng ở mọi dự án), rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
 
 ## Kiểm tra phiên bản và cập nhật
 
@@ -26,9 +26,10 @@ Trong ứng dụng: `/crew:status` (xem phiên bản) và `/crew:update` (cập 
 ## Dùng hằng ngày (thành viên)
 
 ```bash
-export PATH="$PWD/.claude/bin:$PATH"   # làm một lần trong dự án
-cc-be                                  # mở Claude Code với vai trò Backend (cc-fe, cc-qa, cc-ba...)
+cc-be     # mở Claude Code với vai trò Backend (cc-fe, cc-qa, cc-ba...), gõ trong dự án đã cài
 ```
+
+Lệnh cài đã tạo sẵn các lệnh `cc-*` trong `~/.local/bin`; nếu thư mục đó chưa nằm trong `PATH`, lệnh cài hỏi một lần có thêm vào `~/.zshrc` giúp không.
 
 Danh sách đầy đủ: [Dùng hằng ngày](docs/usage.md).
 
