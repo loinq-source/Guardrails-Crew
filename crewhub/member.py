@@ -1,0 +1,153 @@
+"""Một thành viên = một tiến trình `claude` chạy lâu dài trong worktree riêng, nhận từng lượt qua stdin (stream-json)."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import uuid
+from pathlib import Path
+
+from . import prompts, worktree
+from .hub import LEADER, Hub
+
+ROLES_DIR = Path(__file__).resolve().parent / "roles"
+
+
+def plugin_dirs(role: str) -> list[Path]:
+    return [ROLES_DIR / ("leader" if role == LEADER else f"role-{role}"), ROLES_DIR / "common"]
+
+
+def short(tool: str, inp: dict) -> str:
+    arg = inp.get("file_path") or inp.get("command") or inp.get("pattern") or inp.get("path") or inp.get("to") or ""
+    arg = str(arg).replace("\n", " ")
+    return f"{tool} {arg[:60]}".strip()
+
+
+class Member:
+    def __init__(self, hub: Hub, role: str, project: Path, run: str, state: Path, url: str, token: str,
+                 model: str | None, permission_mode: str, claude_bin: str = "claude"):
+        self.hub, self.role, self.project, self.run, self.state = hub, role, project, run, state
+        self.url, self.token, self.model, self.mode, self.claude_bin = url, token, model, permission_mode, claude_bin
+        self.session = str(uuid.uuid4())
+        self.proc: subprocess.Popen | None = None
+        self.cwd, self.branch = worktree.ensure_worktree(project, run, role)
+        self.base = worktree.git(project, "rev-parse", "HEAD").stdout.strip()
+        hub.members[role]["branch"] = self.branch
+        self.pending: list[str] = []
+        self.busy = False
+        self.reported = False
+        self.cost_seen = 0.0
+        self.lock = threading.RLock()
+
+    # ------------------------------------------------------------------ cấu hình riêng của vai trò
+    def _settings(self) -> Path:
+        """Quyền của vai trò (permissions trong settings.json của plugin) cộng quyền dùng công cụ MCP của đội."""
+        base = json.loads((plugin_dirs(self.role)[0] / "settings.json").read_text())
+        perm = base.setdefault("permissions", {})
+        perm.setdefault("allow", []).append("mcp__crew__*")
+        out = self.state / "members" / f"{self.role}.settings.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(base, ensure_ascii=False, indent=2))
+        return out
+
+    def _mcp_config(self) -> Path:
+        cfg = {"mcpServers": {"crew": {
+            "command": sys.executable, "args": ["-m", "crewhub.mcp_bridge"],
+            "env": {"CREW_HUB_URL": self.url, "CREW_TOKEN": self.token, "CREW_ROLE": self.role,
+                    "PYTHONPATH": str(Path(__file__).resolve().parent.parent)}}}}
+        out = self.state / "members" / f"{self.role}.mcp.json"
+        out.write_text(json.dumps(cfg, indent=2))
+        return out
+
+    def _command(self) -> list[str]:
+        prompt = prompts.build(self.role, self.hub.members[self.role]["title"], self.branch, self.hub.team_roster())
+        cmd = [self.claude_bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+               "--include-hook-events", "--setting-sources", "project", "--settings", str(self._settings()),
+               "--mcp-config", str(self._mcp_config()), "--strict-mcp-config", "--permission-mode", self.mode,
+               "--append-system-prompt", prompt, "--session-id", self.session, "--name", f"crew-{self.role}"]
+        for d in plugin_dirs(self.role):
+            cmd += ["--plugin-dir", str(d)]
+        if self.model:
+            cmd += ["--model", self.model]
+        return cmd
+
+    # ------------------------------------------------------------------ vòng đời
+    def _start(self) -> None:
+        state = self.state / "members" / f"{self.role}-state"
+        env = {**os.environ, "CREW_ROLE": self.role, "CREW_WORKTREE": str(self.cwd), "CLAUDE_PROJECT_DIR": str(self.cwd),
+               "GUARDRAILS_STATE_DIR": str(state), "GUARDRAILS_AUTO": "1"}
+        logs = self.state / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        self.proc = subprocess.Popen(self._command(), cwd=self.cwd, env=env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=open(logs / f"{self.role}.err", "a"),
+                                     text=True, bufsize=1)
+        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+
+    def deliver(self, frm: str, kind: str, text: str) -> None:
+        """Hub gọi khi có tin gửi tới người này. Tin được xếp hàng và đưa vào thành một lượt khi họ rảnh."""
+        label = {"task": "giao việc", "report": "báo cáo", "human": "người dùng", "chat": "trao đổi"}.get(kind, kind)
+        with self.lock:
+            self.pending.append(f"[Từ {frm} · {label}]\n{text}")
+            self.reported = self.reported and kind != "task"
+        self._pump()
+
+    def _pump(self) -> None:
+        with self.lock:
+            if self.busy or not self.pending:
+                return
+            turn, self.pending = "\n\n".join(self.pending), []
+            if not self.proc or self.proc.poll() is not None:
+                self._start()
+            self.busy = True
+            self.hub.set_status(self.role, "working", "nhận việc")
+            line = json.dumps({"type": "user", "message": {"role": "user", "content": turn}}, ensure_ascii=False)
+            try:
+                self.proc.stdin.write(line + "\n")
+                self.proc.stdin.flush()
+            except OSError as exc:
+                self.busy = False
+                self.hub.set_status(self.role, "offline", f"lỗi gửi: {exc}")
+
+    def _read(self, proc: subprocess.Popen) -> None:
+        for line in proc.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            self._handle(ev)
+        with self.lock:
+            self.busy = False
+        if proc is self.proc:
+            self.hub.set_status(self.role, "offline", "tiến trình đã dừng")
+
+    def _handle(self, ev: dict) -> None:
+        t = ev.get("type")
+        if t == "assistant":
+            for b in ev.get("message", {}).get("content", []):
+                if b.get("type") == "tool_use":
+                    self.hub.set_status(self.role, "working", short(b["name"].replace("mcp__crew__", ""), b.get("input", {})))
+                elif b.get("type") == "text" and b.get("text", "").strip():
+                    self.hub.emit("note", role=self.role, text=b["text"][:2000])
+        elif t == "system" and ev.get("subtype") == "hook_response" and ev.get("outcome") in ("error", "blocked"):
+            self.hub.emit("hook", role=self.role, hook=ev.get("hook_name", ""), outcome=ev["outcome"],
+                          detail=(ev.get("stderr") or ev.get("output") or "")[:400])
+        elif t == "result":
+            cost = float(ev.get("total_cost_usd") or 0)
+            self.hub.add_cost(self.role, max(0.0, cost - self.cost_seen))
+            self.cost_seen = cost
+            with self.lock:
+                self.busy = False
+            self.hub.set_status(self.role, "done" if self.reported else "idle", "đã nộp báo cáo" if self.reported else "")
+            self._pump()
+
+    def stop(self) -> None:
+        p = self.proc
+        if p and p.poll() is None:
+            try:
+                p.stdin.close()
+                p.terminate()
+            except OSError:
+                pass
+        self.hub.set_status(self.role, "offline", "")

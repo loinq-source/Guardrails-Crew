@@ -1,5 +1,0 @@
-{
-  "layout": { "backend": "backend", "frontend": "frontend", "mobile": "mobile" },
-  "protected_branches": ["main", "master", "release", "develop"],
-  "max_consecutive_blocks": 5
-}

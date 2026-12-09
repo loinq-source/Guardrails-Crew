@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Crew Hub</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f4f5fb;--card:#fff;--ink:#222a44;--mut:#7b839c;--line:#c9cde0;--acc:#3b5bdb;--ok:#2f9e6b;--warn:#e8890c;--bad:#d6336c}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:grid;grid-template-columns:1fr 440px;grid-template-rows:auto 1fr auto}
+header{grid-column:1/3;display:flex;gap:16px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);background:#fff}
+header b{font-size:16px}header .mut{color:var(--mut)}
+#map{position:relative;overflow:auto}#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.node{position:absolute;width:150px;text-align:center;transform:translate(-50%,0)}
+.av{width:62px;height:62px;border-radius:50%;margin:0 auto 4px;display:grid;place-items:center;font-size:30px;background:#e7ebff;border:3px solid var(--line)}
+.node.working .av{border-color:var(--warn);animation:p 1.2s infinite}.node.done .av{border-color:var(--ok)}.node.offline .av{opacity:.55}
+@keyframes p{50%{box-shadow:0 0 0 8px #e8890c33}}
+.node .t{font-weight:600}.node .r{font-size:11px;color:var(--mut)}
+.badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:9px;background:#e9ecf5;color:var(--mut);margin-top:2px}
+.working .badge{background:#fff1dc;color:var(--warn)}.done .badge{background:#dcf5e9;color:var(--ok)}
+.act{font-size:11px;color:var(--mut);min-height:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.stat{font-size:11px;color:var(--mut)}
+#chat{border-left:1px solid var(--line);background:#fff;display:flex;flex-direction:column;min-height:0}
+#chat h3{margin:0;padding:10px 14px;font-size:14px;border-bottom:1px solid var(--line)}
+#msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.m{background:#eef0fa;border-radius:10px;padding:8px 11px;max-width:100%}.m.human{background:#dfe8ff}.m.report{background:#e3f6ec}.m.task{background:#fff3df}
+.m .h{font-size:11px;color:var(--mut);margin-bottom:2px}.m .b{white-space:pre-wrap;word-break:break-word}
+.sys{font-size:11px;color:var(--mut);text-align:center}.sys.bad{color:var(--bad)}
+form{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+input[type=text]{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:9px;font:inherit}
+button{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:9px 18px;font:inherit;cursor:pointer}
+button.ghost{background:#eef0fa;color:var(--ink);padding:6px 12px}
+footer{grid-column:1/3;display:flex;gap:12px;align-items:center;padding:8px 18px;border-top:1px solid var(--line);background:#fff}
+#slider{flex:1}
+</style></head><body>
+<header><b id="team">Crew Hub</b><span class="mut" id="clock"></span><span class="mut" id="cost"></span></header>
+<div id="map"><svg id="lines"></svg></div>
+<div id="chat"><h3>Trao đổi <span class="mut" id="count"></span></h3><div id="msgs"></div>
+<form id="f"><input type="text" id="in" placeholder="Nhập yêu cầu cho đội" autocomplete="off"><button>Gửi</button></form></div>
+<footer><button class="ghost" id="restart">Xem từ đầu</button><input type="range" id="slider" min="0" max="0" value="0"><span class="mut" id="pos"></span><button class="ghost" id="live">Trực tiếp</button></footer>
+<script>
+const ICON={leader:"🧑‍💼",backend:"🛠️",frontend:"🎨",mobile:"📱",qa:"🧪",devops:"🚀",security:"🛡️",dba:"🗄️",lead:"🧭",ba:"📋",ux:"✏️",pm:"📅",da:"📊",doc:"📝",cs:"💬",human:"🙂"};
+const TITLES={human:"Bạn",leader:"Trưởng nhóm"};const LABEL={working:"Đang làm",idle:"Rảnh",done:"Đã nộp báo cáo",offline:"Chưa mở"};
+const KIND={task:"giao việc",report:"báo cáo",chat:"trao đổi",human:"yêu cầu"};
+let events=[],view=null,live=true,state;
+const $=id=>document.getElementById(id);
+function fresh(){return{members:{},order:[],msgs:[],cost:0,start:null,team:""}}
+function apply(s,e){
+  if(!s.start)s.start=e.ts;
+  if(e.type==="team"){s.team=e.name}
+  else if(e.type==="status"){const m=s.members[e.role]||(s.members[e.role]={role:e.role,tasks:0,msgs:0});if(!s.order.includes(e.role))s.order.push(e.role);Object.assign(m,{status:e.status,activity:e.activity})}
+  else if(e.type==="message"){s.msgs.push(e);for(const r of[e.frm,e.to]){const m=s.members[r];if(m)m.msgs++}if(e.kind==="task"&&s.members[e.to])s.members[e.to].tasks++}
+  else if(e.type==="hook"){s.msgs.push({sys:`${e.role}: hook ${e.hook} ${e.outcome==="blocked"?"đã chặn":"lỗi"} — ${e.detail}`,bad:1})}
+  else if(e.type==="merge"){s.msgs.push({sys:`Gộp ${e.role}: ${e.ok?"xong":"xung đột — "+e.detail}`,bad:!e.ok})}
+}
+function build(n){const s=fresh();for(const e of events.slice(0,n))apply(s,e);return s}
+function node(r,x,y,m){
+  const st=m?m.status:"offline";return`<div class="node ${st}" style="left:${x}px;top:${y}px"><div class="av">${ICON[r]||"🤖"}</div><div class="t">${TITLES[r]||(m&&m.title)||r}</div><div class="r">${r}</div><span class="badge">${LABEL[st]||st}</span><div class="act">${m&&m.activity||""}</div><div class="stat">${m?`Việc ${m.tasks} · Tin ${m.msgs}`:""}</div></div>`}
+function render(){
+  const n=live?events.length:+$("slider").value;const s=build(n);
+  $("team").textContent="Crew Hub — "+(s.team||"");
+  const map=$("map"),W=Math.max(map.clientWidth,900),roles=s.order.filter(r=>r!=="leader");
+  const step=Math.max(160,Math.min(190,(W-80)/Math.max(roles.length,1))),x0=W/2-(roles.length-1)*step/2;
+  let html=node("human",90,150,{status:"idle",title:"Bạn",activity:"",tasks:0,msgs:0}).replace(/<div class="stat">.*?<\/div>/,"");
+  html+=node("leader",W/2,40,s.members.leader);let svg=`<line x1="90" y1="180" x2="${W/2}" y2="80" stroke="#c9cde0" stroke-width="2"/>`;
+  roles.forEach((r,i)=>{const x=x0+i*step;html+=node(r,x,300,s.members[r]);svg+=`<path d="M${W/2} 120 C ${W/2} 210, ${x} 210, ${x} 300" fill="none" stroke="#c9cde0" stroke-width="2"/>`});
+  map.querySelectorAll(".node").forEach(e=>e.remove());map.insertAdjacentHTML("beforeend",html);$("lines").innerHTML=svg;
+  const box=$("msgs"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-40;
+  box.innerHTML=s.msgs.map(m=>m.sys?`<div class="sys ${m.bad?"bad":""}">${esc(m.sys)}</div>`:`<div class="m ${m.kind}"><div class="h">${TITLES[m.frm]||m.frm} → ${TITLES[m.to]||m.to} · ${KIND[m.kind]||m.kind} · ${new Date(m.ts*1000).toLocaleTimeString()}</div><div class="b">${esc(m.text)}</div></div>`).join("");
+  if(atEnd)box.scrollTop=box.scrollHeight;
+  $("count").textContent=`Tin ${s.msgs.filter(m=>!m.sys).length}`;
+  const sl=$("slider");sl.max=events.length;if(live)sl.value=events.length;
+  $("pos").textContent=live?"Trực tiếp":`${n}/${events.length}`;
+  if(s.start)$("clock").textContent="Đã chạy "+Math.floor(((live?Date.now()/1000:(events[n-1]||{ts:s.start}).ts)-s.start)/60)+" phút";
+}
+function esc(t){return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+$("f").onsubmit=async ev=>{ev.preventDefault();const t=$("in").value.trim();if(!t)return;$("in").value="";
+  await fetch("/api/say",{method:"POST",headers:{"X-Crew":"1","Content-Type":"application/json"},body:JSON.stringify({text:t})})};
+$("slider").oninput=()=>{live=false;render()};$("live").onclick=()=>{live=true;render()};$("restart").onclick=()=>{live=false;$("slider").value=0;render()};
+(async()=>{events=await (await fetch("/api/history")).json();render();
+  const es=new EventSource("/api/events?since="+events.length);es.onmessage=m=>{events.push(JSON.parse(m.data));if(live)render();else $("slider").max=events.length}})();
+setInterval(()=>live&&render(),30000);
+</script></body></html>
