@@ -9,7 +9,7 @@ Cập nhật lần cuối: 2026-12-09 · Áp dụng cho Guardrails-Crew từ phi
 | Dữ liệu | Ở đâu | Dùng để |
 | --- | --- | --- |
 | Bản tải về | `~/.gc` | chạy lệnh cài, cập nhật, gỡ |
-| Hook, vai trò, cấu hình | `.claude/` của dự án (local) hoặc `~/.claude/` (public) | giới hạn quyền của AI |
+| Hook, vai trò, cấu hình | `.claude/` của dự án | giới hạn quyền của AI |
 | Phiên bản đã cài | `crew.lock.json` | biết đang cài bản nào |
 | Nhật ký kiểm toán | `.claude/crew-state/audit.jsonl` | leader xem AI đã chạy lệnh nào, đụng file nào, bị chặn gì |
 | Thông báo cho leader | `.claude/crew-state/notifications.log` | câu hỏi mới, agent dừng, sự cố |

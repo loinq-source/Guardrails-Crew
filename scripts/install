@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """install: cài guardrails-crew bằng MỘT lệnh (cài + kiểm tra doctor, tuỳ chọn gói quản trị).
 
-Hai kiểu cài (hỏi khi chạy, hoặc chọn bằng --scope):
-  1. local  : cài vào dự án (thư mục --target, mặc định thư mục hiện tại)
-  2. public : cài cho user hiện tại của máy, vào ~/.claude (dùng được ở mọi dự án của user này)
+Cài vào dự án (thư mục --target, mặc định thư mục hiện tại), MỘT phòng ban mỗi lần, có sẵn mọi vai trò của phòng đó.
+Không còn lệnh theo vai trò (cc-be...). Chỉ có `cc-auto <mã-phòng>`: một session leader của phòng, nhân sự là sub-agent trong bản đồ agent.
+Mã phòng: dev, product, data, support (xem departments.json). Cài thêm phòng khác thì chạy lại với mã khác.
 
   git clone --depth 1 --branch <TAG> <URL-repo> ~/.guardrails-crew
-  ~/.guardrails-crew/scripts/install --roles backend,frontend,qa [--target DIR] [--leader @org/leaders] [--admin]
+  ~/.guardrails-crew/scripts/install --dept dev [--target DIR] [--leader @org/leaders] [--admin]
 
 Phải chạy từ bản clone ĐÚNG TAG (không cài từ nhánh main chưa duyệt); --dev bỏ qua kiểm tra này khi phát triển.
-Không đọc hay tạo secret. Sau khi cài, các lệnh cc-be, cc-qa... dùng được ở mọi nơi nhờ file nhỏ (shim) trong ~/.local/bin;
+Không đọc hay tạo secret. Sau khi cài, lệnh cc-auto dùng được ở mọi nơi nhờ file nhỏ (shim) trong ~/.local/bin;
 cấu hình shell (~/.zshrc, ~/.bashrc) chỉ được sửa khi bạn đồng ý trả lời "có" lúc hỏi.
 """
 import argparse
@@ -33,17 +33,6 @@ def tag() -> str:
 def step(title: str, cmd: list[str]) -> int:
     print(f"\n==> {title}\n    $ {' '.join(cmd)}", flush=True)
     return subprocess.run(cmd).returncode
-
-
-def ask_scope() -> str:
-    if not sys.stdin.isatty():
-        return "local"  # chạy không có người ngồi máy: mặc định cài vào dự án
-    print("Chọn kiểu cài:\n  1) Local  - cài vào dự án (thư mục hiện tại hoặc --target)\n"
-          "  2) Public - cài cho user hiện tại của máy, vào ~/.claude (dùng ở mọi dự án)")
-    while True:
-        choice = input("Nhập 1 hoặc 2 [1]: ").strip() or "1"
-        if choice in ("1", "2"):
-            return "local" if choice == "1" else "public"
 
 
 # công cụ cần có: doctor FAIL nếu thiếu 4 cái đầu; tmux cho `cc-auto --all`; gh để trưởng phòng mở Pull Request
@@ -212,7 +201,7 @@ def rc_file(home: Path) -> Path | None:
 
 
 def finish_commands(home: Path, bin_dir: Path, a) -> None:
-    """Làm cho gõ `cc-be` chạy được ngay: tạo shim, nếu thư mục chưa trong PATH thì hỏi để thêm vào rc."""
+    """Làm cho gõ `cc-auto` chạy được ngay: tạo shim, nếu thư mục chưa trong PATH thì hỏi để thêm vào rc."""
     register_app_commands(a)
     target, made, skipped = install_shims(home, bin_dir, a.dry_run)
     if skipped:
@@ -237,33 +226,10 @@ def finish_commands(home: Path, bin_dir: Path, a) -> None:
     print(f"{target} chưa có trong PATH. Thêm một lần vào ~/.zshrc hoặc ~/.bashrc:\n  {line}")
 
 
-def install_public(a, py: str) -> int:
-    if a.open_pr or a.leader or a.marketplace or a.target != ".":
-        print("Từ chối: --target, --leader, --marketplace, --open-pr chỉ dùng khi cài local.", file=sys.stderr)
-        return 2
-    home = str(Path(a.home) if a.home else Path.home())
-    if a.admin:
-        sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
-        rc = step("Gói quản trị (managed settings, hook bắt buộc)", [*sudo, py, str(S / "install-managed"), *(["--dry-run"] if a.dry_run else [])])
-        if rc:
-            return rc
-    rc = step("Cài cho user hiện tại (~/.claude)", [py, str(S / "setup"), "user", "--roles", a.roles, "--home", home, *(["--dry-run"] if a.dry_run else [])])
-    if rc or a.dry_run:
-        return rc
-    rc = step("Kiểm tra", [py, str(S / "doctor"), "--project", home, *(["--require-managed"] if a.admin else [])])
-    if rc == 0:
-        finish_commands(Path(home), Path(home) / ".claude" / "bin", a)
-        print("\nXong. Gõ `cc-be`, `cc-qa`... ở bất kỳ thư mục nào.")
-    else:
-        print("\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
-    return rc
-
-
 def main() -> int:
     p = argparse.ArgumentParser(prog="install", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--scope", choices=["local", "public"], help="local = vào dự án, public = vào ~/.claude của user hiện tại (bỏ trống thì hỏi)")
     p.add_argument("--app-only", action="store_true", help=argparse.SUPPRESS)  # chỉ đăng ký lệnh /crew:* (dùng bởi update)
-    p.add_argument("--roles", help="ví dụ backend,frontend,qa (hoặc alias cc-be,cc-fe)")
+    p.add_argument("--dept", help="mã phòng ban cài một lần, có sẵn mọi vai trò của phòng: dev, product, data, support")
     p.add_argument("--target", default=".", help="thư mục dự án (mặc định: thư mục hiện tại)")
     p.add_argument("--leader", help="người/nhóm sở hữu trong CODEOWNERS, ví dụ @org/leaders")
     p.add_argument("--marketplace", help="org/guardrails-crew, để gợi ý thành viên cài plugin")
@@ -278,8 +244,8 @@ def main() -> int:
     p.add_argument("--home", help=argparse.SUPPRESS)  # chỉ dùng cho test
     p.add_argument("--dev", action="store_true", help="cho phép chạy từ clone không đúng tag (chỉ khi phát triển)")
     a = p.parse_args()
-    if not a.roles and not a.app_only and not a.tools_only:
-        p.error("cần --roles (ví dụ backend,frontend,qa)")
+    if not a.dept and not a.app_only and not a.tools_only:
+        p.error("cần --dept (ví dụ dev). Mã phòng: dev, product, data, support")
 
     if not a.dev and not tag():
         print("Từ chối: bản clone này không đứng đúng một tag phát hành. Clone lại bằng "
@@ -295,16 +261,13 @@ def main() -> int:
     if not a.no_tools and not a.home:  # test (--home) không tự cài gì lên máy thật
         ensure_tools(a)
     offer_risk(a)
-    scope = a.scope or ask_scope()
     py = sys.executable
-    if scope == "public":
-        return install_public(a, py)
     if a.admin:
         sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
         rc = step("Gói quản trị (managed settings, hook bắt buộc)", [*sudo, py, str(S / "install-managed"), *(["--dry-run"] if a.dry_run else [])])
         if rc:
             return rc
-    cmd = [py, str(S / "setup"), "project", "--target", a.target, "--roles", a.roles]
+    cmd = [py, str(S / "setup"), "project", "--target", a.target, "--dept", a.dept]
     for flag, val in (("--leader", a.leader), ("--marketplace", a.marketplace)):
         if val:
             cmd += [flag, val]
@@ -318,7 +281,7 @@ def main() -> int:
         print("Chưa cài được gói quản trị; cc-auto sẽ chưa chạy. Cài lại sau bằng: sudo " + str(S / "install-managed"))
     if rc == 0:
         finish_commands(Path(a.home) if a.home else Path.home(), Path(a.target).resolve() / ".claude" / "bin", a)
-        print("\nXong. Đứng trong dự án và gõ `cc-be`, `cc-qa`... để mở session theo vai trò.")
+        print(f"\nXong. Đứng trong dự án và gõ `cc-auto {a.dept}` để mở session leader của phòng; nhân sự nằm sẵn trong bản đồ agent.")
     else:
         print("\nCó mục FAIL ở bước kiểm tra, xem docs/troubleshooting.md.")
     return rc

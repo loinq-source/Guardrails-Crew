@@ -1,13 +1,10 @@
-# Frontend (`cc-fe`)
+# Frontend (phòng Kỹ thuật)
 
 > Role làm giao diện: AI chỉ được ghi trong `frontend/`, không được cài thư viện mới hay xuất bản gói.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-fe              # sau khi leader chạy `setup project --roles frontend`
-.claude/bin/cc-auto frontend   # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **frontend** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

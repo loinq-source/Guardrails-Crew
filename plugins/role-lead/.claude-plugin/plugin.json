@@ -1,6 +1,6 @@
 {
   "name": "role-lead",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Vai trò Tech lead/Reviewer: review PR, kiến trúc, ghi chú phát hành. Chỉ sửa docs/adr/** và CHANGELOG.md; không merge.",
   "author": {
     "name": "guardrails-crew"

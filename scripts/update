@@ -7,7 +7,7 @@
   ~/.gc/scripts/update --target DIR dự án cần cập nhật (mặc định thư mục hiện tại)
   ~/.gc/scripts/update --scope local|public   chỉ cập nhật một nơi
 
-Giữ nguyên vai trò đã cài (đọc từ crew.lock.json) và người sở hữu CODEOWNERS. Chỉ nhận tag dạng vX.Y.Z, không bao giờ
+Giữ nguyên phòng ban đã cài (đọc từ crew.lock.json) và người sở hữu CODEOWNERS. Chỉ nhận tag dạng vX.Y.Z, không bao giờ
 cài từ nhánh main, không bao giờ hạ phiên bản. Cần mạng để hỏi GitHub tag mới nhất.
 """
 import argparse
@@ -46,6 +46,12 @@ def load(path: Path) -> dict:
         return {}
 
 
+def depts_of_roles(roles: list[str]) -> list[str]:
+    """Bản cài cũ chỉ ghi vai trò: suy ra các phòng ban chứa chúng."""
+    deps = load(Path(__file__).resolve().parent.parent / "departments.json")
+    return [s for s, d in deps.items() if set(d["members"]) & set(roles)]
+
+
 def installs(target: Path, home: Path, scope: str | None) -> list[dict]:
     found = []
     for name, root in (("local", target), ("public", home)):
@@ -53,7 +59,8 @@ def installs(target: Path, home: Path, scope: str | None) -> list[dict]:
             continue
         lock = load(root / ".claude" / "crew.lock.json")
         if lock.get("version") and (name == "public") == (lock.get("scope") == "user"):
-            found.append({"scope": name, "version": lock["version"], "roles": lock.get("roles", [])})
+            found.append({"scope": name, "version": lock["version"], "roles": lock.get("roles", []),
+                          "depts": lock.get("depts") or depts_of_roles(lock.get("roles", []))})
     return found
 
 
@@ -65,7 +72,7 @@ def run(cmd: list[str]) -> int:
 def main() -> int:
     p = argparse.ArgumentParser(prog="update", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--target", default=".", help="dự án cần cập nhật (mặc định thư mục hiện tại)")
-    p.add_argument("--scope", choices=["local", "public"])
+    p.add_argument("--scope", choices=["local", "public"], help=argparse.SUPPRESS)
     p.add_argument("--check", action="store_true", help="chỉ báo bản đang cài và bản mới nhất")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--repo", default=REPO_URL, help=argparse.SUPPRESS)  # chỉ dùng cho test
@@ -84,7 +91,7 @@ def main() -> int:
     for f in found:
         cur = ver(f["version"])
         state = "đã mới nhất" if cur == ver(latest) else ("cần cập nhật" if cur < ver(latest) else "đang cao hơn bản phát hành, bỏ qua")
-        print(f"- {f['scope']}: đang cài {f['version']}, vai trò {', '.join(f['roles'])} -> {state}")
+        print(f"- {f['scope']}: đang cài {f['version']}, phòng {', '.join(f['depts']) or '?'} -> {state}")
         if cur < ver(latest):
             todo.append(f)
     if a.check or not todo:
@@ -106,15 +113,18 @@ def main() -> int:
         return 1
     for f in todo:
         print(f"\n==> Cập nhật {f['scope']} {f['version']} -> {latest[1:]}")
-        cmd = [sys.executable, str(new / "scripts" / "install"), "--scope", f["scope"], "--roles", ",".join(f["roles"])]
-        if f["scope"] == "local":
-            cmd += ["--target", str(target)]
-        cmd += ["--no-app"]  # đăng ký lệnh trong ứng dụng sau khi bản mới đã nằm đúng chỗ (~/.gc)
-        if a.home:
-            cmd += ["--home", a.home]
-        if run(cmd):
-            print("Cập nhật lỗi; giữ nguyên bản tải cũ. Bản mới ở", new, file=sys.stderr)
-            return 1
+        if f["scope"] == "public":
+            print("Bản cài ở ~/.claude không còn được hỗ trợ (cc-auto cần dự án). Gỡ bằng `scripts/uninstall --scope public`, "
+                  "rồi vào dự án và chạy `scripts/install --dept <mã-phòng>`.")
+            continue
+        for dept in f["depts"]:
+            cmd = [sys.executable, str(new / "scripts" / "install"), "--dept", dept, "--target", str(target),
+                   "--no-app"]  # đăng ký lệnh trong ứng dụng sau khi bản mới đã nằm đúng chỗ (~/.gc)
+            if a.home:
+                cmd += ["--home", a.home]
+            if run(cmd):
+                print("Cập nhật lỗi; giữ nguyên bản tải cũ. Bản mới ở", new, file=sys.stderr)
+                return 1
     if gc.exists():
         shutil.rmtree(gc)
     new.rename(gc)

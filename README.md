@@ -1,10 +1,10 @@
 # Guardrails-Crew
 
-Bộ công cụ giúp cả team dùng Claude Code an toàn. Mỗi người mở Claude Code theo **đúng vai trò** của mình (backend, QA, BA...) và AI chỉ được làm những việc thuộc vai trò đó. Việc nguy hiểm (đọc file bí mật, xoá hàng loạt, push thẳng lên `main`) bị chặn cho mọi người.
+Bộ công cụ giúp cả team dùng Claude Code an toàn. Bạn cài **một phòng ban** (ví dụ Kỹ thuật) là có sẵn mọi vai trò của phòng đó. Chỉ có **một session leader** nói chuyện với bạn; leader giao việc cho các nhân sự (backend, QA, BA...) trong bản đồ agent và mỗi nhân sự chỉ được làm việc thuộc vai trò của mình. Việc nguy hiểm (đọc file bí mật, xoá hàng loạt, push thẳng lên `main`) bị chặn cho mọi người.
 
 Gồm 14 vai trò: 8 vai trò viết code (backend, frontend, mobile, qa, devops, security, dba, lead) và 6 vai trò không viết code (ba, ux, da, doc, pm, cs).
 
-Phiên bản hiện tại: **1.10.0** · [Lịch sử thay đổi](CHANGELOG.md)
+Phiên bản hiện tại: **1.11.0** · [Lịch sử thay đổi](CHANGELOG.md)
 
 ---
 
@@ -19,15 +19,17 @@ Máy macOS, Linux hoặc WSL2 đã có **Python 3.9+**, **git** và **Claude Cod
 Mở terminal, chạy:
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.10.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.11.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --dept dev
 ```
 
-Đổi `backend,frontend,qa` thành các vai trò bạn cần. Lệnh sẽ hỏi bạn một câu:
+Đứng trong thư mục dự án rồi chạy lệnh. Đổi `dev` thành phòng bạn cần; mỗi lần cài **một phòng**, cài thêm phòng khác thì chạy lại với mã khác:
 
-| Chọn | Dùng khi |
-| --- | --- |
-| **1. Local** | Cả team dùng chung một dự án. Đứng trong thư mục dự án rồi chạy lệnh. |
-| **2. Public** | Chỉ bạn dùng, ở mọi dự án. Đứng ở đâu cũng được. |
+| Mã phòng | Phòng | Có sẵn các vai trò |
+| --- | --- | --- |
+| `dev` | Kỹ thuật | backend, frontend, mobile, qa, devops, security, dba, lead |
+| `product` | Sản phẩm | ba, ux, pm |
+| `data` | Dữ liệu | da |
+| `support` | Tài liệu và hỗ trợ | doc, cs |
 
 Không có terminal (chỉ dùng ứng dụng VS Code hoặc Claude desktop)? Xem [cách cài trong ứng dụng](docs/install.md#cách-2-cài-trong-ứng-dụng-không-cần-terminal).
 
@@ -45,13 +47,13 @@ Kết quả `PASS` là xong. `FAIL` thì xem [Sửa lỗi thường gặp](docs/
 
 ### Bước 4. Dùng
 
-Trong dự án đã cài, gõ lệnh theo vai trò của bạn:
+Trong dự án đã cài, mở phòng ban:
 
 ```bash
-cc-be     # Backend. Tương tự: cc-fe, cc-qa, cc-ba, cc-ux...
+cc-auto dev
 ```
 
-Bảng đầy đủ các lệnh: [Dùng hằng ngày](docs/usage.md). Gõ `command not found` thì xem [mục này](docs/usage.md#báo-command-not-found).
+Bạn chỉ trò chuyện và giao việc cho **leader** của phòng; leader giao tiếp cho các nhân sự có sẵn trong bản đồ agent, rồi đánh giá và báo kết quả cho bạn. Chi tiết: [Dùng hằng ngày](docs/usage.md) và [Phòng ban](docs/departments.md). Gõ `command not found` thì xem [mục này](docs/usage.md#báo-command-not-found).
 
 ---
 

@@ -29,23 +29,16 @@ Bạn **chỉ cần tự có** Python, git và Claude Code. Phần còn lại l�
 ### Cách 1. Một lệnh trên terminal (khuyên dùng)
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.10.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.11.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --dept dev
 ```
 
-Đổi `backend,frontend,qa` thành các vai trò bạn cần (`backend frontend mobile qa devops security dba lead ba ux da doc pm cs`).
+Đứng trong thư mục dự án rồi chạy. Đổi `dev` thành phòng bạn cần: `dev`, `product`, `data`, `support`. Mỗi lần cài **một phòng ban** và có sẵn **mọi vai trò** của phòng đó (không chọn từng vai trò); cài thêm phòng khác thì chạy lại với mã khác. Xem phòng nào có vai trò nào ở [Phòng ban](departments.md).
 
 **Lệnh sẽ hỏi bạn lần lượt:**
 
-1. **Kiểu cài**, chọn một trong hai:
-
-   | Chọn | Cài vào đâu | Dùng khi |
-   | --- | --- | --- |
-   | **1. Local** | Vào dự án (thư mục đang đứng, hoặc `--target`) | Cả team dùng chung một dự án; cấu hình được commit và duyệt qua Pull Request |
-   | **2. Public** | Vào `~/.claude` của user hiện tại trên máy này | Bạn muốn dùng ở mọi dự án của mình mà không cài từng dự án |
-
-2. **Điều khoản rủi ro** của chế độ toàn quyền cho `cc-auto`. Gõ `dong y` để bật, hoặc Enter để bỏ qua. Xem [Điều khoản dịch vụ](terms.md) và [chế độ toàn quyền](departments.md#chế-độ-toàn-quyền-bypasspermissions).
-3. **Cài ứng dụng** (`[Y/n]`): đăng ký các lệnh `/crew:*` để dùng trong VS Code hoặc Claude desktop. Enter là đồng ý.
-4. **Thêm `~/.local/bin` vào `PATH`** nếu chưa có, để gõ được `cc-*` ngay.
+1. **Điều khoản rủi ro** của chế độ toàn quyền cho `cc-auto`. Gõ `dong y` để bật, hoặc Enter để bỏ qua. Xem [Điều khoản dịch vụ](terms.md) và [chế độ toàn quyền](departments.md#chế-độ-toàn-quyền-bypasspermissions).
+2. **Cài ứng dụng** (`[Y/n]`): đăng ký các lệnh `/crew:*` để dùng trong VS Code hoặc Claude desktop. Enter là đồng ý.
+3. **Thêm `~/.local/bin` vào `PATH`** nếu chưa có, để gõ được `cc-auto` ngay.
 
 Cuối cùng lệnh tự chạy `doctor` để kiểm tra. Xong thì sang [Bước 3](#bước-3-kiểm-tra).
 
@@ -55,47 +48,42 @@ Lệnh luôn cài đúng một **tag** (bản đã duyệt); bản clone không 
 
 | Tuỳ chọn | Tác dụng |
 | --- | --- |
-| `--scope local` hoặc `--scope public` | chọn kiểu cài, không bị hỏi. Chạy không có bàn phím mà không có `--scope` thì mặc định là local |
-| `--target /đường/dẫn` | (local) cài vào thư mục khác |
-| `--leader @org/leaders` | (local) người hoặc nhóm duyệt mọi thay đổi cấu hình (ghi vào CODEOWNERS) |
+| `--target /đường/dẫn` | cài vào thư mục dự án khác (mặc định: thư mục đang đứng) |
+| `--leader @org/leaders` | người hoặc nhóm duyệt mọi thay đổi cấu hình (ghi vào CODEOWNERS) |
 | `--admin` | cài thêm gói quản trị cho máy chạy agent (cần quyền admin) |
-| `--open-pr` | (local) tự tạo nhánh và mở Pull Request (cần `gh`) |
+| `--open-pr` | tự tạo nhánh và mở Pull Request (cần `gh`) |
 | `--accept-risk` / `--no-bypass` | đồng ý trước / bỏ qua điều khoản chế độ toàn quyền |
 | `--no-app` | không đăng ký lệnh `/crew:*` cho ứng dụng |
 | `--no-tools` | không tự cài công cụ còn thiếu |
 | `--dry-run` | chỉ xem sẽ thay đổi gì, chưa ghi gì |
 
-**Kiểu Public khác Local ở đâu:** chỉ cài cho user hiện tại của hệ điều hành, không đụng dự án nào và không đụng user khác. Nó chép bộ hook và vai trò vào `~/.claude/crew/`, thêm hook và quy tắc cấm vào `~/.claude/settings.json` (giữ nguyên cấu hình có sẵn) và tạo lệnh `cc-<vai trò>`. Hạn chế:
-
-- Không có `cc-auto` (agent tự động cần gói quản trị và dự án).
-- Không tạo `TASKS.md`, `QUESTIONS.md`, `CODEOWNERS`, workflow, pre-commit trong dự án; các tuỳ chọn `--target`, `--leader`, `--open-pr` không dùng được.
-- Bản chép trong `~/.claude/crew/` được bảo vệ khỏi AI sửa hoặc xoá, nhưng bước kiểm tra toàn vẹn tự động chỉ kiểm bản trong dự án và gói quản trị. Cần mức bảo vệ cao thì cài thêm `--admin`.
+> Bản cài vào `~/.claude` (kiểu "Public") đã bỏ vì `cc-auto` cần worktree của dự án. Đã cài kiểu đó từ trước thì gỡ bằng `~/.gc/scripts/uninstall --scope public`, rồi cài lại vào dự án như trên.
 
 **Muốn gõ ngắn hơn?** Thêm hàm `crew` vào `~/.zshrc` một lần:
 
 ```bash
 crew() {
-  local tag="${CREW_TAG:-v1.10.0}" dir="$HOME/.guardrails-crew-$tag"
+  local tag="${CREW_TAG:-v1.11.0}" dir="$HOME/.guardrails-crew-$tag"
   [ -d "$dir" ] || git clone -q --depth 1 -b "$tag" https://github.com/loinq-source/Guardrails-Crew "$dir" || return 1
   "$dir/scripts/install" --target "$PWD" "$@"
 }
 ```
 
-Sau đó chỉ cần `crew --roles backend,qa` trong thư mục dự án.
+Sau đó chỉ cần `crew --dept dev` trong thư mục dự án.
 
 ### Cách 2. Cài trong ứng dụng (không cần terminal)
 
 Dành cho người chỉ dùng VS Code hoặc Claude desktop. Cách này cho các lệnh `/crew:...` trong khung chat; ít tính năng hơn cách 1 (xem [so sánh](app.md#khác-với-terminal-ở-đâu)).
 
 1. Trong khung chat gõ: `/plugin marketplace add loinq-source/Guardrails-Crew`
-2. Cài plugin `crew` (các lệnh), `common` (lớp bảo vệ chung) và plugin vai trò bạn cần (ví dụ `role-backend`) bằng giao diện `/plugin`.
-3. Gõ `/crew:status` để kiểm tra, rồi `/crew:be` (hoặc `/crew:qa`...) để bật vai trò.
+2. Cài plugin `crew` (các lệnh) bằng giao diện `/plugin`.
+3. Gõ `/crew:install dev` để cài một phòng ban (có sẵn mọi vai trò của phòng), rồi `/crew:status` để kiểm tra.
 
 Chi tiết: [Dùng trong ứng dụng](app.md).
 
 ### Cách 3. Cài từng bước (cho leader)
 
-Dùng khi bạn muốn tự kiểm soát từng bước, hoặc cài cho máy chạy agent. Luôn chạy từ bản clone đúng tag (làm theo Cách 1 cho đến khi có `~/.gc`, hoặc `git clone -b v1.10.0 --depth 1 <URL>`).
+Dùng khi bạn muốn tự kiểm soát từng bước, hoặc cài cho máy chạy agent. Luôn chạy từ bản clone đúng tag (làm theo Cách 1 cho đến khi có `~/.gc`, hoặc `git clone -b v1.11.0 --depth 1 <URL>`).
 
 **3a. Gói quản trị** (một lần cho mỗi máy hoặc image chạy agent):
 
@@ -109,14 +97,14 @@ Gói này đặt các quy tắc cấm và hook bắt buộc ở cấp máy, ở 
 **3b. Cài vào dự án:**
 
 ```bash
-scripts/setup project --target /đường/dẫn/dự-án --roles backend,frontend,qa --leader @org/leaders
+scripts/setup project --target /đường/dẫn/dự-án --dept dev --leader @org/leaders
 ```
 
-`--roles` nhận tên vai trò hoặc tên lệnh (`cc-be`, `be`). Lệnh này tạo:
+`--dept` nhận mã phòng ban (`dev`, `product`, `data`, `support`) và cài mọi vai trò của phòng. Lệnh này tạo:
 
 - `.claude/crew/`: bản sao bộ hook và plugin đã khoá phiên bản.
 - `.claude/settings.json`: hook chung và quy tắc cấm, giữ nguyên cấu hình có sẵn của dự án.
-- `.claude/bin/cc-<vai trò>` và `cc-auto`: lệnh mở session.
+- `.claude/bin/cc-auto` và `crew-dispatch`: mở phòng ban (`cc-auto <mã-phòng>`) và giao việc giữa các phòng.
 - `CLAUDE.md`, `TASKS.md`, `QUESTIONS.md`, `.github/CODEOWNERS`, `.pre-commit-config.yaml`, `.semgrep.yml`, `.github/workflows/verify.yml`.
 
 Chạy lại bao nhiêu lần cũng không hỏng; file bị sửa được sao lưu vào `.claude/crew-backup/<thời điểm>/`.
@@ -126,16 +114,15 @@ Chạy lại bao nhiêu lần cũng không hỏng; file bị sửa được sao 
 ## Bước 3. Kiểm tra
 
 ```bash
-~/.gc/scripts/doctor --project .      # bản local: đứng trong dự án
-~/.gc/scripts/doctor --project ~      # bản public
+~/.gc/scripts/doctor --project .      # đứng trong dự án
 ```
 
 `doctor` kiểm công cụ, phiên bản, cấu hình, rồi thử thật các thao tác bị cấm (đọc `.env`, xoá hook, commit `--no-verify`, push `main`...). Tất cả phải bị chặn. Kết quả là `PASS`, `WARN` hoặc `FAIL`; có `FAIL` thì thoát với mã 1 (xem [Sửa lỗi](troubleshooting.md)). Thêm `--require-managed` để coi thiếu gói quản trị là lỗi.
 
 ## Bước 4. Hoàn tất và dùng
 
-- **Bản local:** commit và mở Pull Request cho leader duyệt. Trên GitHub nên bật: secret scanning, chặn push có secret, bảo vệ nhánh chính, CI bắt buộc, và bắt buộc leader duyệt với thư mục `.claude/`.
-- **Mọi bản:** mở terminal mới rồi gõ `cc-be` (hoặc lệnh vai trò của bạn). Xem [Dùng hằng ngày](usage.md).
+- Commit và mở Pull Request cho leader duyệt. Trên GitHub nên bật: secret scanning, chặn push có secret, bảo vệ nhánh chính, CI bắt buộc, và bắt buộc leader duyệt với thư mục `.claude/`.
+- Mở terminal mới rồi gõ `cc-auto dev` (hoặc phòng bạn đã cài). Xem [Dùng hằng ngày](usage.md).
 
 ## Sau này
 

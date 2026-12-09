@@ -1,9 +1,9 @@
 ---
 name: uninstall
-description: Gỡ guardrails-crew: /crew:uninstall [local|public] [dry-run].
+description: Gỡ guardrails-crew khỏi dự án: /crew:uninstall [dry-run].
 disable-model-invocation: true
 allowed-tools: Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)
-argument-hint: [local|public] [dry-run]
+argument-hint: [dry-run]
 ---
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/crew-tool.py" uninstall $ARGUMENTS`

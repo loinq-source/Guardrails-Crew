@@ -1,13 +1,10 @@
-# Security (`cc-sec`)
+# Security (phòng Kỹ thuật)
 
 > Role bảo mật: AI quét, rà soát và chỉ ghi báo cáo vào `reports/security/`; không sửa code, không commit, không push.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-sec             # sau khi leader chạy `setup project --roles security`
-.claude/bin/cc-auto security   # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **security** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

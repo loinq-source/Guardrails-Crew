@@ -24,36 +24,15 @@ class CrewToolTest(unittest.TestCase):
         self._p.cleanup()
         self._h.cleanup()
 
-    def enabled(self):
-        return json.loads((self.p / ".claude" / "settings.local.json").read_text())["enabledPlugins"]
-
-    def test_role_enables_one_role_and_common_keeps_other_settings(self):
-        sl = self.p / ".claude" / "settings.local.json"
-        sl.parent.mkdir()
-        sl.write_text(json.dumps({"theme": "dark", "enabledPlugins": {"other@mk": True}}))
-        r = tool("role", "be", project=self.p, home=self.h)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        e = self.enabled()
-        self.assertTrue(e["role-backend@guardrails-crew"])
-        self.assertTrue(e["common@guardrails-crew"])
-        self.assertFalse(e["role-qa@guardrails-crew"])
-        self.assertTrue(e["other@mk"])
-        self.assertEqual(json.loads(sl.read_text())["theme"], "dark")
-        tool("role", "qa", project=self.p, home=self.h)
-        e = self.enabled()
-        self.assertTrue(e["role-qa@guardrails-crew"])
-        self.assertFalse(e["role-backend@guardrails-crew"])
-
-    def test_role_off_disables_all_roles_keeps_common(self):
-        tool("role", "ba", project=self.p, home=self.h)
-        tool("role", "off", project=self.p, home=self.h)
-        e = self.enabled()
-        self.assertFalse(any(v for k, v in e.items() if k.startswith("role-")))
-        self.assertTrue(e["common@guardrails-crew"])
+    def test_per_role_commands_are_gone(self):
+        for args in (("role", "be"), ("role", "off")):
+            self.assertNotEqual(tool(*args, project=self.p, home=self.h).returncode, 0)
+        self.assertFalse((self.p / ".claude").exists())
 
     def test_bad_inputs_rejected(self):
-        for args in (("role", "../x"), ("role", "hacker"), ("role",), ("install", "be;rm -rf /"), ("install", "nonexist"),
-                     ("install",), ("uninstall", "be"), ("update", "be"), ("update", "x;y"), ("auto", "--bad"), ("auto", "be", "qa"), ("auto", "x;y")):
+        for args in (("install", "be;rm -rf /"), ("install", "nonexist"), ("install", "backend"), ("install", "dev", "public"),
+                     ("install",), ("uninstall", "be"), ("uninstall", "public"), ("update", "be"), ("update", "public"), ("update", "x;y"),
+                     ("auto", "--bad"), ("auto", "be"), ("auto", "backend"), ("auto", "dev", "qa"), ("auto", "x;y")):
             with self.subTest(args=args):
                 self.assertNotEqual(tool(*args, project=self.p, home=self.h).returncode, 0)
         self.assertFalse((self.p / ".claude").exists())
@@ -61,9 +40,11 @@ class CrewToolTest(unittest.TestCase):
     def test_status_before_and_after_install(self):
         r = tool("status", project=self.p, home=self.h)
         self.assertIn("chưa cài", r.stdout)
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "user", "--roles", "ba", "--home", str(self.h)], check=True, capture_output=True)
+        subprocess.run(["git", "init", "-q", str(self.p)], check=True)
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "project", "--target", str(self.p), "--dept", "product"], check=True, capture_output=True)
         r = tool("status", project=self.p, home=self.h)
         self.assertIn("đã cài", r.stdout)
+        self.assertIn("phòng: product", r.stdout)
 
     def _installed_project(self, roles=("backend", "ba"), tasks="- [ ] làm việc A\n- [x] xong\n"):
         (self.p / ".claude").mkdir()
@@ -82,10 +63,10 @@ class CrewToolTest(unittest.TestCase):
 
     def test_auto_prints_command_when_ready(self):
         managed = self._installed_project()
-        r = tool("auto", "be", "--managed", managed, project=self.p, home=self.h)
+        r = tool("auto", "dev", "--managed", managed, project=self.p, home=self.h)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("[THIẾU]", r.stdout)
-        self.assertIn("cc-auto be", r.stdout)
+        self.assertIn("cc-auto dev", r.stdout)
         self.assertIn("1 việc", r.stdout)
 
     def test_auto_lists_every_missing_condition(self):
@@ -96,29 +77,30 @@ class CrewToolTest(unittest.TestCase):
 
     def test_auto_department_needs_open_tasks(self):
         managed = self._installed_project(tasks="- [x] chỉ có việc đã xong\n")
-        r = tool("auto", "san-pham", "--managed", managed, project=self.p, home=self.h)
-        self.assertIn("san-pham", r.stdout)
+        r = tool("auto", "product", "--managed", managed, project=self.p, home=self.h)
+        self.assertIn("product", r.stdout)
         self.assertIn("TASKS.md chưa có việc", r.stdout)
         self.assertNotIn("Mở terminal", r.stdout)
 
     def test_auto_lists_departments_and_accepts_department_code(self):
         managed = self._installed_project()
-        r = tool("auto", "ky-thuat", "--managed", managed, project=self.p, home=self.h)
+        r = tool("auto", "dev", "--managed", managed, project=self.p, home=self.h)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("[THIẾU]", r.stdout)
-        self.assertIn("ky-thuat (Kỹ thuật): backend", r.stdout)
-        self.assertIn("san-pham (Sản phẩm): ba", r.stdout)
-        self.assertIn("cc-auto ky-thuat", r.stdout)
-        r = tool("auto", "du-lieu", "--managed", managed, project=self.p, home=self.h)  # phòng chưa cài nhân viên nào
-        self.assertIn("[THIẾU] phòng du-lieu", r.stdout)
+        self.assertIn("dev (Kỹ thuật): backend", r.stdout)
+        self.assertIn("product (Sản phẩm): ba", r.stdout)
+        self.assertIn("cc-auto dev", r.stdout)
+        r = tool("auto", "data", "--managed", managed, project=self.p, home=self.h)  # phòng chưa cài nhân viên nào
+        self.assertIn("[THIẾU] phòng data", r.stdout)
         self.assertNotIn("Mở terminal", r.stdout)
         r = tool("auto", "--managed", managed, project=self.p, home=self.h)
         self.assertIn("sẽ hỏi chọn phòng ban", r.stdout)
 
-    def test_auto_rejects_role_not_installed(self):
+    def test_auto_rejects_a_role_name_only_departments_are_opened(self):
         managed = self._installed_project(roles=("backend",))
         r = tool("auto", "ba", "--managed", managed, project=self.p, home=self.h)
-        self.assertIn("[THIẾU] vai trò ba đã cài", r.stdout)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("Mã phòng không có", r.stderr)
 
     def test_uninstall_and_doctor_need_downloaded_copy(self):
         self.assertEqual(tool("uninstall", project=self.p, home=self.h).returncode, 1)
@@ -128,8 +110,7 @@ class CrewToolTest(unittest.TestCase):
 class CrewSkillsTest(unittest.TestCase):
     def test_all_skills_user_only_and_complete(self):
         names = {p.parent.name for p in (CREW / "skills").glob("*/SKILL.md")}
-        roles = {"be", "fe", "mb", "qa", "ops", "sec", "db", "lead", "ba", "ux", "da", "doc", "pm", "cs"}
-        self.assertEqual(names, roles | {"status", "doctor", "install", "uninstall", "update", "off", "auto"})
+        self.assertEqual(names, {"status", "doctor", "install", "uninstall", "update", "auto"}, "không còn lệnh theo vai trò")
         for n in names:
             text = (CREW / "skills" / n / "SKILL.md").read_text()
             with self.subTest(skill=n):

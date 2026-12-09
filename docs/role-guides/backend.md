@@ -1,13 +1,10 @@
-# Backend (`cc-be`)
+# Backend (phòng Kỹ thuật)
 
 > Role viết API, service và migration: AI chỉ được ghi trong `backend/`, không được xuất bản gói, lùi migration hay đẩy tag.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-be              # sau khi leader chạy `setup project --roles backend`
-.claude/bin/cc-auto backend    # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **backend** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

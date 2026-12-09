@@ -1,10 +1,10 @@
-# Support / CS (`cc-cs`)
+# Support / CS (phòng Tài liệu và hỗ trợ)
 
 > Dùng để phân loại ticket, tra lỗi đã biết và soạn nháp trả lời khách. AI không ghi file nào, không đọc dữ liệu cá nhân thô, không gửi gì cho khách.
 
 ## Mở session
 
-Chạy `.claude/bin/cc-cs` (leader sẽ cài sẵn cho bạn).
+Cài phòng **Tài liệu và hỗ trợ** một lần (`scripts/install --dept support`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto support`; bạn nói việc với leader, leader giao cho nhân sự **cs** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

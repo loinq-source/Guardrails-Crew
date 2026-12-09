@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Guardrails và vai trò cho Claude Code",
-    "version": "1.10.0"
+    "version": "1.11.0"
   },
   "plugins": [
     {
@@ -91,7 +91,7 @@
     {
       "name": "crew",
       "source": "./plugins/crew",
-      "description": "Lệnh /crew:* trong ứng dụng Claude Code: cài, gỡ, kiểm tra, xem trạng thái và bật vai trò cho dự án."
+      "description": "Lệnh /crew:* trong ứng dụng Claude Code: cài phòng ban, gỡ, kiểm tra, xem trạng thái, cập nhật."
     }
   ]
 }

@@ -1,9 +1,9 @@
 ---
 name: install
-description: Cài guardrails-crew: /crew:install <vai-trò,...> [local|public] [dry-run].
+description: Cài MỘT phòng ban vào dự án, có sẵn mọi vai trò: /crew:install <mã-phòng> [dry-run].
 disable-model-invocation: true
 allowed-tools: Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)
-argument-hint: <vai-trò,...> [local|public] [dry-run]
+argument-hint: <mã-phòng> [dry-run]
 ---
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/crew-tool.py" install $ARGUMENTS`

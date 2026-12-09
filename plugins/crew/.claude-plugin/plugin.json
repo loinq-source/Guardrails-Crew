@@ -1,7 +1,7 @@
 {
   "name": "crew",
-  "version": "1.10.0",
-  "description": "Lệnh /crew:* trong ứng dụng Claude Code: cài, gỡ, kiểm tra, xem trạng thái và bật vai trò cho dự án.",
+  "version": "1.11.0",
+  "description": "Lệnh /crew:* trong ứng dụng Claude Code: cài phòng ban, gỡ, kiểm tra, xem trạng thái, cập nhật.",
   "author": {
     "name": "guardrails-crew"
   },

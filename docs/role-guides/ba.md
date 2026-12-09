@@ -1,10 +1,10 @@
-# BA / Product Owner (`cc-ba`)
+# BA / Product Owner (phòng Sản phẩm)
 
 > Dùng để biến yêu cầu thành user story và đặc tả. AI chỉ ghi vào thư mục đặc tả, không sửa code, không commit.
 
 ## Mở session
 
-Chạy `.claude/bin/cc-ba` (leader sẽ cài sẵn cho bạn).
+Cài phòng **Sản phẩm** một lần (`scripts/install --dept product`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto product`; bạn nói việc với leader, leader giao cho nhân sự **ba** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

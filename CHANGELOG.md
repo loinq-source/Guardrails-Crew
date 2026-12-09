@@ -1,7 +1,8 @@
 # Changelog
 
-## Chưa phát hành
+## 1.11.0
 
+- Cài theo phòng ban: `scripts/install --dept <mã-phòng>` (`dev`, `product`, `data`, `support`) cài MỘT phòng mỗi lần và có sẵn mọi vai trò của phòng; cài thêm phòng khác thì chạy lại với mã khác (lock ghi `depts`). Bỏ `--roles` và mọi lệnh theo vai trò (`cc-be`, `cc-qa`...); chỉ còn `cc-auto <mã-phòng>` mở một session leader, nhân sự là sub-agent trong bản đồ agent. `cc-auto <vai-trò>` báo lỗi. Bỏ kiểu cài vào `~/.claude` (public) vì `cc-auto` cần dự án: `install` không còn `--scope`; gỡ bản cũ bằng `uninstall --scope public`; `update` bỏ qua bản public kèm hướng dẫn cài lại, và bản cài cũ chỉ ghi vai trò được suy ra phòng ban. Lệnh ứng dụng: `/crew:install <mã-phòng>`; bỏ `/crew:<vai-trò>` và `/crew:off`.
 - Mô hình phòng ban đổi: mỗi phòng chỉ có MỘT session leader; nhân sự là sub-agent trong bản đồ agent của session đó (công cụ Agent), không còn mỗi người một tiến trình `claude -p`. Bỏ `crew-dispatch run` và `consult` (nhân sự hỏi nhau bằng SendMessage). Hook `scope-guard` của leader áp quyền đúng vai trò theo `agent_type`; hook `agent-gate` chỉ cho giao việc cho nhân sự của phòng, không cho lồng nhau, đếm trần giao việc và ghi việc chờ đánh giá (mã như `backend-1`). `cc-auto` nạp gộp MCP của phòng; bản app tự ghi agent, hook và MCP vào worktree. Thêm `crew-dispatch members` và `mcp`. Chưa thử trên Claude Code thật.
 
 ## 1.10.0

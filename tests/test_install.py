@@ -21,7 +21,7 @@ class InstallTest(unittest.TestCase):
             copy = Path(d) / "scripts" / "install"
             copy.parent.mkdir()
             shutil.copy(INSTALL, copy)
-            r = run(["--roles", "backend"], copy)
+            r = run(["--dept", "dev"], copy)
             self.assertEqual(r.returncode, 2)
             self.assertIn("đúng một tag", r.stderr)
 
@@ -45,7 +45,7 @@ class InstallTest(unittest.TestCase):
     def test_risk_consent_file_is_written_only_when_accepted(self):
         with tempfile.TemporaryDirectory() as d:
             consent = Path(d) / ".claude" / "crew-risk-accepted"
-            base = [sys.executable, str(INSTALL), "--roles", "backend", "--dev", "--dry-run", "--home", d]
+            base = [sys.executable, str(INSTALL), "--dept", "dev", "--dev", "--dry-run", "--home", d]
             subprocess.run(base + ["--accept-risk"], capture_output=True, text=True)
             self.assertFalse(consent.exists(), "dry-run không ghi gì")
             base = [sys.executable, str(INSTALL), "--tools-only", "--dev", "--home", d]
@@ -67,13 +67,17 @@ class InstallTest(unittest.TestCase):
             self.assertTrue(consent.exists())
             self.assertIn("accepted_at", consent.read_text())
 
-    def test_requires_roles(self):
+    def test_requires_dept_and_rejects_per_role_install(self):
         self.assertNotEqual(run([]).returncode, 0)
+        for args in (["--roles", "backend"], ["--dept", "backend"], ["--scope", "public", "--dept", "dev"]):
+            with self.subTest(args=args), tempfile.TemporaryDirectory() as d:
+                subprocess.run(["git", "init", "-q", d], check=True)
+                self.assertNotEqual(run([*args, "--target", d, "--dev", "--dry-run"]).returncode, 0)
 
     def test_dev_dry_run_changes_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             subprocess.run(["git", "init", "-q", d], check=True)
-            r = run(["--roles", "backend,ba", "--target", d, "--dev", "--dry-run"])
+            r = run(["--dept", "dev", "--target", d, "--dev", "--dry-run"])
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("setup", r.stdout)
             self.assertFalse((Path(d) / ".claude").exists())
@@ -82,32 +86,50 @@ class InstallTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             subprocess.run(["git", "init", "-q", d], check=True)
             with tempfile.TemporaryDirectory() as home:
-                r = run(["--roles", "ba,cs", "--target", d, "--dev", "--home", home])
-            self.assertTrue((Path(d) / ".claude" / "bin" / "cc-ba").exists(), r.stdout + r.stderr)
+                r = run(["--dept", "product", "--target", d, "--dev", "--home", home])
+            self.assertTrue((Path(d) / ".claude" / "bin" / "cc-auto").exists(), r.stdout + r.stderr)
+            bins = sorted(p.name for p in (Path(d) / ".claude" / "bin").iterdir())
+            self.assertEqual(bins, ["cc-auto", "crew-dispatch"], "không còn lệnh theo vai trò (cc-ba...)")
+            for role in ("ba", "ux", "pm"):  # cài phòng nào là có sẵn mọi vai trò của phòng đó
+                self.assertTrue((Path(d) / ".claude" / "crew" / "plugins" / f"role-{role}" / "scope.json").exists(), role)
+            lock = json.loads((Path(d) / ".claude" / "crew.lock.json").read_text())
+            self.assertEqual((lock["depts"], sorted(lock["roles"])), (["product"], ["ba", "pm", "ux"]))
+            self.assertIn("cc-auto product", r.stdout)
             self.assertIn("==> Kiểm tra", r.stdout)
 
-    def test_shims_make_commands_runnable_from_anywhere(self):
+    def test_shim_runs_cc_auto_from_anywhere_in_the_project(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
             subprocess.run(["git", "init", "-q", proj], check=True)
             sub = Path(proj) / "src" / "deep"
             sub.mkdir(parents=True)
-            foreign = Path(home) / ".local" / "bin" / "cc-ba"
+            foreign = Path(home) / ".local" / "bin" / "cc-auto"
             foreign.parent.mkdir(parents=True)
             foreign.write_text("#!/bin/sh\necho của người dùng\n")
-            r = run(["--roles", "ba,qa", "--target", proj, "--dev", "--home", home])
+            r = run(["--dept", "product", "--target", proj, "--dev", "--home", home])
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("của người dùng", foreign.read_text())  # không ghi đè file không phải của mình
             self.assertIn("Bỏ qua", r.stdout)
-            shim = Path(home) / ".local" / "bin" / "cc-qa"
+            foreign.unlink()
+            r = run(["--dept", "product", "--target", proj, "--dev", "--home", home])
+            shim = Path(home) / ".local" / "bin" / "cc-auto"
             self.assertTrue(shim.exists() and os.access(shim, os.X_OK))
+            self.assertFalse((Path(home) / ".local" / "bin" / "cc-ba").exists())
             self.assertIn("chưa có trong PATH", r.stdout)
-            env = {**os.environ, "CLAUDE_BIN": "/bin/echo", "HOME": home}
-            out = subprocess.run([str(shim)], cwd=sub, capture_output=True, text=True, env=env)
-            self.assertEqual(out.returncode, 0, out.stderr)
-            self.assertIn("--plugin-dir", out.stdout)
-            out = subprocess.run([str(shim)], cwd=home, capture_output=True, text=True, env=env)  # ngoài dự án và chưa cài public
+            env = {**os.environ, "HOME": home, "CLAUDE_BIN": "/bin/echo"}
+            out = subprocess.run([str(shim)], cwd=sub, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+            self.assertNotIn("không thấy guardrails-crew", out.stderr)  # tìm thấy dự án từ thư mục con; dừng ở doctor vì chưa có gói quản trị
+            out = subprocess.run([str(shim)], cwd=home, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
             self.assertNotEqual(out.returncode, 0)
             self.assertIn("không thấy guardrails-crew", out.stderr)
+
+    def test_second_department_adds_to_the_first(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
+            subprocess.run(["git", "init", "-q", proj], check=True)
+            for dept in ("product", "data"):
+                r = run(["--dept", dept, "--target", proj, "--dev", "--home", home, "--no-app"])
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            lock = json.loads((Path(proj) / ".claude" / "crew.lock.json").read_text())
+            self.assertEqual((lock["depts"], sorted(lock["roles"])), (["data", "product"], ["ba", "da", "pm", "ux"]))
 
     def test_registers_app_commands_through_claude_cli(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
@@ -116,7 +138,7 @@ class InstallTest(unittest.TestCase):
             fake = Path(home) / "fake-claude"
             fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
             fake.chmod(0o755)
-            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--roles", "ba", "--target", proj, "--dev", "--home", home],
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--dept", "product", "--target", proj, "--dev", "--home", home],
                                capture_output=True, text=True, env={**os.environ, "CLAUDE_BIN": str(fake)})
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             calls = log.read_text().splitlines()
@@ -144,7 +166,7 @@ class InstallTest(unittest.TestCase):
             fake = Path(home) / "fake-claude"
             fake.write_text(f'#!/bin/sh\necho "$@" >> "{home}/claude.log"\n')
             fake.chmod(0o755)
-            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--roles", "ba", "--target", proj, "--dev", "--home", home, "--no-app"],
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--dept", "product", "--target", proj, "--dev", "--home", home, "--no-app"],
                                capture_output=True, text=True, env={**os.environ, "CLAUDE_BIN": str(fake)})
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertFalse((Path(home) / "claude.log").exists())
@@ -153,73 +175,35 @@ class InstallTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
             subprocess.run(["git", "init", "-q", proj], check=True)
             env = {k: v for k, v in os.environ.items() if k != "CLAUDE_BIN"}
-            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--roles", "ba", "--target", proj, "--dev", "--home", home],
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "install"), "--dept", "product", "--target", proj, "--dev", "--home", home],
                                capture_output=True, text=True, env=env)
             self.assertNotIn("/crew:*", r.stdout)
 
-    def test_public_installs_into_home_not_project(self):
-        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
-            subprocess.run(["git", "init", "-q", proj], check=True)
-            r = run(["--scope", "public", "--roles", "ba,qa", "--home", home, "--dev"])
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertTrue((Path(home) / ".claude" / "bin" / "cc-ba").exists())
-            self.assertTrue((Path(home) / ".claude" / "settings.json").exists())
-            self.assertFalse((Path(home) / ".claude" / "bin" / "cc-auto").exists())
-            self.assertFalse((Path(proj) / ".claude").exists())
-            self.assertIn("==> Kiểm tra", r.stdout)
-
-    def test_public_dry_run_and_uninstall(self):
+    def test_setup_user_install_is_gone(self):
         with tempfile.TemporaryDirectory() as home:
-            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev", "--dry-run"])
+            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "user", "--dept", "product", "--home", home], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("không còn cài vào ~/.claude", r.stderr + r.stdout)
             self.assertFalse((Path(home) / ".claude").exists())
-            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev"])
-            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "user", "--uninstall", "--home", home], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertFalse((Path(home) / ".claude" / "crew").exists())
-            self.assertFalse((Path(home) / ".claude" / "bin" / "cc-ba").exists())
 
-    def test_public_keeps_users_own_settings(self):
-        with tempfile.TemporaryDirectory() as home:
-            sp = Path(home) / ".claude" / "settings.json"
-            sp.parent.mkdir()
-            mine = {"theme": "dark", "permissions": {"deny": ["Read(secret-x)"], "allow": ["Bash(ls:*)"]},
-                    "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}
-            sp.write_text(json.dumps(mine))
-            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev"])
-            during = json.loads(sp.read_text())
-            self.assertEqual(during["theme"], "dark")
-            self.assertIn("Stop", during["hooks"])
-            self.assertIn("Read(secret-x)", during["permissions"]["deny"])
-            subprocess.run([sys.executable, str(ROOT / "scripts" / "setup"), "user", "--uninstall", "--home", home], check=True, capture_output=True)
-            self.assertEqual(json.loads(sp.read_text()), mine)
-
-    def test_uninstall_script_public_and_local(self):
+    def test_uninstall_local_keeps_project_files(self):
         un = ROOT / "scripts" / "uninstall"
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
             subprocess.run(["git", "init", "-q", proj], check=True)
-            run(["--scope", "public", "--roles", "ba", "--home", home, "--dev"])
-            run(["--scope", "local", "--roles", "ba", "--target", proj, "--dev", "--home", home])
-            dry = run(["--scope", "public", "--home", home, "--dry-run"], un)
-            self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
-            self.assertTrue((Path(home) / ".claude" / "crew").exists())
-            self.assertEqual(run(["--scope", "public", "--home", home], un).returncode, 0)
-            self.assertFalse((Path(home) / ".claude" / "crew").exists())
+            run(["--dept", "product", "--target", proj, "--dev", "--home", home])
             self.assertTrue((Path(proj) / ".claude" / "crew").exists())
             self.assertEqual(run(["--scope", "local", "--target", proj], un).returncode, 0)
             self.assertFalse((Path(proj) / ".claude" / "crew").exists())
+            self.assertFalse((Path(proj) / ".claude" / "bin" / "cc-auto").exists())
             self.assertTrue((Path(proj) / "QUESTIONS.md").exists())
 
     def test_uninstall_public_rejects_target(self):
         self.assertEqual(run(["--scope", "public", "--target", "/x"], ROOT / "scripts" / "uninstall").returncode, 2)
 
-    def test_public_rejects_project_only_flags(self):
-        r = run(["--scope", "public", "--roles", "ba", "--leader", "@x/y", "--dev"])
-        self.assertEqual(r.returncode, 2)
-
     def test_non_interactive_defaults_to_local(self):
         with tempfile.TemporaryDirectory() as d:
             subprocess.run(["git", "init", "-q", d], check=True)
-            r = run(["--roles", "ba", "--target", d, "--dev", "--dry-run"])
+            r = run(["--dept", "product", "--target", d, "--dev", "--dry-run"])
             self.assertIn("Cài local", r.stdout)
 
 

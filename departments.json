@@ -1,20 +1,20 @@
 {
-  "ky-thuat": {
+  "dev": {
     "name": "Kỹ thuật",
     "description": "Viết và kiểm thử phần mềm, hạ tầng, bảo mật, cơ sở dữ liệu.",
     "members": ["backend", "frontend", "mobile", "qa", "devops", "security", "dba", "lead"]
   },
-  "san-pham": {
+  "product": {
     "name": "Sản phẩm",
     "description": "Yêu cầu nghiệp vụ, thiết kế trải nghiệm, quản lý tiến độ.",
     "members": ["ba", "ux", "pm"]
   },
-  "du-lieu": {
+  "data": {
     "name": "Dữ liệu",
     "description": "Phân tích dữ liệu, báo cáo, truy vấn.",
     "members": ["da"]
   },
-  "tai-lieu": {
+  "support": {
     "name": "Tài liệu và hỗ trợ",
     "description": "Viết tài liệu, nội dung, hỗ trợ khách hàng.",
     "members": ["doc", "cs"]

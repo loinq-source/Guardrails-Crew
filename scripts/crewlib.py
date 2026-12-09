@@ -39,6 +39,24 @@ def discover_roles() -> dict:
     return roles
 
 
+def departments() -> dict:
+    return json.loads((REPO / "departments.json").read_text())
+
+
+def resolve_dept(slug: str) -> list[str]:
+    """Mọi vai trò của một phòng ban (theo departments.json); mỗi lần cài đúng một phòng."""
+    deps = departments()
+    if slug not in deps:
+        raise SystemExit(f"phòng ban không tồn tại: {slug}. Có: {', '.join(deps)}")
+    have = discover_roles()
+    return [m for m in deps[slug]["members"] if m in have]
+
+
+def depts_of_roles(roles) -> list[str]:
+    """Phòng ban chứa các vai trò này (cho bản cài cũ chỉ ghi vai trò)."""
+    return [s for s, d in departments().items() if set(d["members"]) & set(roles)]
+
+
 def resolve_roles(spec: str) -> list[str]:
     roles = discover_roles()
     by_alias = {v["alias"]: k for k, v in roles.items()}

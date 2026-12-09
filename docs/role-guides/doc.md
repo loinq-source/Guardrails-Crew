@@ -1,10 +1,10 @@
-# Tech writer (`cc-doc`)
+# Tech writer (phòng Tài liệu và hỗ trợ)
 
 > Dùng để viết tài liệu API, hướng dẫn người dùng và changelog. AI chỉ ghi vào `docs/` và `README`, không ghi file code, không commit.
 
 ## Mở session
 
-Chạy `.claude/bin/cc-doc` (leader sẽ cài sẵn cho bạn).
+Cài phòng **Tài liệu và hỗ trợ** một lần (`scripts/install --dept support`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto support`; bạn nói việc với leader, leader giao cho nhân sự **doc** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

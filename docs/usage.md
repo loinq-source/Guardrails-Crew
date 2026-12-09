@@ -1,28 +1,23 @@
 # Dùng hằng ngày
 
-## Thành viên: mở Claude Code theo vai trò
+## Mở phòng ban
 
-Làm theo 3 bước (đã [cài](install.md) xong):
+Làm theo 3 bước (đã [cài](install.md) một phòng ban):
 
-**Bước 1.** Mở terminal. Bản local: `cd` vào dự án đã cài. Bản public: đứng ở đâu cũng được.
+**Bước 1.** Mở terminal và `cd` vào dự án đã cài.
 
-**Bước 2.** Gõ lệnh của vai trò bạn:
+**Bước 2.** Mở phòng:
 
-| Vai trò | Lệnh | Vai trò | Lệnh |
-| --- | --- | --- | --- |
-| Backend | `cc-be` | BA / Product Owner | `cc-ba` |
-| Frontend | `cc-fe` | UI/UX Designer | `cc-ux` |
-| Mobile | `cc-mb` | Data analyst | `cc-da` |
-| QA / Tester | `cc-qa` | Tech writer | `cc-doc` |
-| DevOps / SRE | `cc-ops` | PM / Scrum master | `cc-pm` |
-| Security | `cc-sec` | Support / CS | `cc-cs` |
-| DBA / Data engineer | `cc-db` | Tech lead / Reviewer | `cc-lead` |
+```bash
+cc-auto dev      # hoặc product, data, support (chỉ phòng đã cài)
+cc-auto               # không ghi mã phòng: hiện danh sách để chọn
+```
 
-**Bước 3.** Làm việc như bình thường. Tắt session là hết hiệu lực, không ảnh hưởng người khác. Có thể thêm tham số cho `claude`, ví dụ `cc-be --resume`.
+**Bước 3.** Chỉ có **một session**: leader của phòng. Bạn nói yêu cầu với leader; leader tách việc và giao cho các nhân sự có sẵn trong bản đồ agent của session (backend, frontend, qa...), kiểm tra bài làm, rồi báo lại và mở Pull Request cho bạn duyệt. Không có lệnh riêng cho từng vai trò (không còn `cc-be`, `cc-qa`...) và không mở session riêng cho nhân sự.
 
 ### Báo `command not found`
 
-`~/.local/bin` chưa có trong `PATH`. Thêm một dòng vào `~/.zshrc` rồi mở terminal mới:
+`~/.local/bin` chưa có trong `PATH` (lệnh `cc-auto` nằm ở đó). Thêm một dòng vào `~/.zshrc` rồi mở terminal mới:
 
 ```bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -30,11 +25,11 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 
 ### Không có terminal?
 
-Dùng ứng dụng: xem [Dùng trong ứng dụng](app.md) (lệnh `/crew:be`, `/crew:qa`...). Cách khác: trong Claude Code gõ `/plugin marketplace add loinq-source/Guardrails-Crew`, rồi `/plugin install role-backend@guardrails-crew`.
+Dùng ứng dụng: xem [Dùng trong ứng dụng](app.md) (lệnh `/crew:install`, `/crew:auto`...).
 
 ### Khi đang làm việc
 
-- Gõ `/` để xem các việc có sẵn của vai trò bạn (ví dụ `/role-backend:new-endpoint`) và `/verify`.
+- Gõ `/` để xem các việc có sẵn của leader (ví dụ `/dept-leader:assign-work`) và `/verify`.
 - Gõ `/hooks` xem các bước kiểm tra tự động đang chạy; `/permissions` xem quyền hiện có.
 - AI chỉ **ghi** được trong vùng của vai trò. Ngoài vùng đó chỉ được đọc hoặc bị cấm. Xem vùng của từng vai trò ở [hướng dẫn vai trò](role-guides/README.md).
 - Trước khi commit, chạy `/verify`. Cổng kiểm tra trước commit sẽ chạy lại và chặn nếu chưa đạt.
@@ -50,10 +45,9 @@ Agent tự lấy việc trong `TASKS.md`, làm, commit và mở Pull Request. Ch
 2. Mở session tự động:
 
    ```bash
-   cc-auto            # trên terminal: hỏi chọn phòng ban, mở trưởng phòng (xem docs/departments.md)
-   cc-auto ky-thuat   # chọn thẳng phòng (ky-thuat, san-pham, du-lieu, tai-lieu)
-   cc-auto backend    # kèm vai trò backend
-   cc-auto ky-thuat --app        # mở bằng ứng dụng Claude (hoặc --terminal); không ghi thì hỏi, mặc định app
+   cc-auto            # trên terminal: hỏi chọn phòng ban, mở leader (xem docs/departments.md)
+   cc-auto dev   # chọn thẳng phòng (dev, product, data, support)
+   cc-auto dev --app        # mở bằng ứng dụng Claude (hoặc --terminal); không ghi thì hỏi, mặc định app
    cc-auto --all      # mở TẤT CẢ phòng ban đã cài, mỗi phòng một session trưởng phòng riêng (cần tmux)
    ```
 

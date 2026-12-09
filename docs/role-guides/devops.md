@@ -1,13 +1,10 @@
-# DevOps (`cc-ops`)
+# DevOps (phòng Kỹ thuật)
 
 > Role pipeline và hạ tầng: AI sửa workflow, Dockerfile, `infra/` và xem trước thay đổi, nhưng không được áp dụng lên hạ tầng thật hay thao tác prod.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-ops             # sau khi leader chạy `setup project --roles devops`
-.claude/bin/cc-auto devops     # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **devops** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

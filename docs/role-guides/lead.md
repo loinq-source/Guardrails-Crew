@@ -1,13 +1,10 @@
-# Tech lead / Reviewer (`cc-lead`)
+# Tech lead / Reviewer (phòng Kỹ thuật)
 
 > Role review PR, kiến trúc và ghi chú phát hành: AI chỉ ghi `docs/adr/` và `CHANGELOG.md`, được nhận xét PR nhưng không commit, push hay merge.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-lead            # sau khi leader chạy `setup project --roles lead`
-.claude/bin/cc-auto lead       # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **lead** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

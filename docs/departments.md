@@ -17,19 +17,19 @@ Mỗi phòng chỉ có **một session leader**; nhân sự là các **sub-agent
 
 | Mã phòng | Phòng | Nhân viên |
 | --- | --- | --- |
-| `ky-thuat` | Kỹ thuật | backend, frontend, mobile, qa, devops, security, dba, lead |
-| `san-pham` | Sản phẩm | ba, ux, pm |
-| `du-lieu` | Dữ liệu | da |
-| `tai-lieu` | Tài liệu và hỗ trợ | doc, cs |
+| `dev` | Kỹ thuật | backend, frontend, mobile, qa, devops, security, dba, lead |
+| `product` | Sản phẩm | ba, ux, pm |
+| `data` | Dữ liệu | da |
+| `support` | Tài liệu và hỗ trợ | doc, cs |
 
-Chỉ phòng có ít nhất một nhân viên **đã cài** mới hiện trong menu. Danh sách nằm ở `departments.json` (gốc repo); mỗi vai trò thuộc đúng một phòng.
+Cài một phòng bằng `scripts/install --dept <mã-phòng>` (hoặc `/crew:install <mã-phòng>` trong ứng dụng): có sẵn **mọi nhân viên** của phòng đó, không chọn từng vai trò và không có lệnh riêng cho từng vai trò (không còn `cc-be`, `cc-qa`...). Chỉ phòng đã cài mới hiện trong menu; cài thêm phòng khác thì chạy lại với mã khác. Danh sách nằm ở `departments.json` (gốc repo); mỗi vai trò thuộc đúng một phòng.
 
 ## Cách dùng
 
 ```bash
 cc-auto              # hỏi chọn phòng ban rồi mở trưởng phòng
-cc-auto ky-thuat     # chọn thẳng phòng
-cc-auto ky-thuat --app   # mở bằng ứng dụng Claude; --terminal để mở trong terminal; không ghi thì hỏi (mặc định app)
+cc-auto dev     # chọn thẳng phòng
+cc-auto dev --app   # mở bằng ứng dụng Claude; --terminal để mở trong terminal; không ghi thì hỏi (mặc định app)
 cc-auto --all        # mở tất cả phòng ban đã cài, mỗi phòng một session (cần tmux)
 ```
 

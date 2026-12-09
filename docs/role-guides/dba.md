@@ -1,13 +1,10 @@
-# DBA (`cc-db`)
+# DBA (phòng Kỹ thuật)
 
 > Role cơ sở dữ liệu: AI viết migration và dbt, truy vấn database dev chỉ đọc, và bị chặn mọi thứ liên quan đến prod.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-db              # sau khi leader chạy `setup project --roles dba`
-.claude/bin/cc-auto dba        # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **dba** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

@@ -1,6 +1,6 @@
 ---
 name: status
-description: Xem guardrails-crew đã cài chưa, phiên bản nào, vai trò nào đang bật.
+description: Xem guardrails-crew đã cài chưa, phiên bản nào, phòng ban nào.
 disable-model-invocation: true
 allowed-tools: Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)
 ---

@@ -1,6 +1,6 @@
 {
   "name": "dept-leader",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Trưởng phòng: nhận việc từ người dùng, giao cho nhân viên qua crew-dispatch, kiểm kết quả rồi mở Pull Request. Dùng qua cc-auto.",
   "author": {
     "name": "guardrails-crew"

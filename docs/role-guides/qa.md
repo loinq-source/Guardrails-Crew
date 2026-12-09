@@ -1,13 +1,10 @@
-# QA (`cc-qa`)
+# QA (phòng Kỹ thuật)
 
 > Role kiểm thử: AI chỉ được ghi file test, không sửa code chính và không đẩy code lên remote.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-qa              # sau khi leader chạy `setup project --roles qa`
-.claude/bin/cc-auto qa         # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **qa** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

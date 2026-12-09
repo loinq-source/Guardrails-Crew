@@ -33,13 +33,17 @@ class SetupFlowTests(unittest.TestCase):
     def setup(self, *a):
         return run("setup", "project", "--target", self.root, *a)
 
+    def install_depts(self, *depts):
+        for d in depts:
+            self.assertEqual(self.setup("--dept", d).returncode, 0)
+
     def snapshot(self):
         return {str(p.relative_to(self.root)): p.read_bytes() for p in Path(self.root).rglob("*")
                 if p.is_file() and ".git/" not in str(p) and "crew-backup" not in str(p)}
 
     def test_dry_run_changes_nothing(self):
         before = self.snapshot()
-        res = self.setup("--roles", "backend,frontend,qa", "--dry-run")
+        res = self.setup("--dept", "dev", "--dry-run")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Tạo mới", res.stdout)
         self.assertEqual(before, self.snapshot())
@@ -50,14 +54,16 @@ class SetupFlowTests(unittest.TestCase):
         Path(self.root, ".claude").mkdir()
         Path(self.root, ".claude", "settings.json").write_text(json.dumps(
             {"permissions": {"deny": ["Bash(foo:*)"]}, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}]}}))
-        res = self.setup("--roles", "backend,frontend,qa", "--leader", "@org/leads")
+        res = self.setup("--dept", "dev", "--leader", "@org/leads")
         self.assertEqual(res.returncode, 0, res.stderr)
         for rel in [".claude/crew/MANIFEST.sha256", ".claude/crew/plugins/common/hooks/guard.py", ".claude/crew/plugins/role-backend/scope.json",
-                    ".claude/bin/cc-be", ".claude/bin/cc-fe", ".claude/bin/cc-qa", ".claude/bin/cc-auto", "TASKS.md", "QUESTIONS.md",
+                    ".claude/bin/cc-auto", ".claude/crew/plugins/role-devops/scope.json", ".claude/crew/plugins/role-lead/scope.json", "TASKS.md", "QUESTIONS.md",
                     ".pre-commit-config.yaml", ".github/workflows/verify.yml", ".github/CODEOWNERS", ".claude/crew.lock.json", ".claude/crew.json"]:
             self.assertTrue(Path(self.root, rel).exists(), rel)
-        self.assertFalse(Path(self.root, ".claude/crew/plugins/role-devops").exists(), "chỉ chép role được chọn")
-        self.assertTrue(os.access(Path(self.root, ".claude/bin/cc-be"), os.X_OK))
+        self.assertFalse(Path(self.root, ".claude/crew/plugins/role-ba").exists(), "chỉ chép phòng được chọn")
+        for old in ("cc-be", "cc-fe", "cc-qa"):
+            self.assertFalse(Path(self.root, ".claude/bin", old).exists(), "không còn lệnh theo vai trò")
+        self.assertTrue(os.access(Path(self.root, ".claude/bin/cc-auto"), os.X_OK))
         self.assertIn("ghi chú riêng", pre.read_text())
         self.assertIn("guardrails-crew", pre.read_text())
         self.assertIn("@org/leads", Path(self.root, ".github/CODEOWNERS").read_text())
@@ -69,7 +75,7 @@ class SetupFlowTests(unittest.TestCase):
         self.assertNotIn(self._secret_marker(), json.dumps(settings))
 
         snap = self.snapshot()
-        again = self.setup("--roles", "backend,frontend,qa", "--leader", "@org/leads")
+        again = self.setup("--dept", "dev", "--leader", "@org/leads")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("Không có gì thay đổi", again.stdout)
         self.assertEqual(snap, self.snapshot(), "chạy lại không đổi gì")
@@ -90,13 +96,13 @@ class SetupFlowTests(unittest.TestCase):
         self.assertEqual(bad.returncode, 1)
         self.assertIn("[FAIL] dấu vân tay", bad.stdout)
         # chạy lại setup khôi phục đúng bản
-        self.assertEqual(self.setup("--roles", "backend,frontend,qa", "--leader", "@org/leads").returncode, 0)
+        self.assertEqual(self.setup("--dept", "dev", "--leader", "@org/leads").returncode, 0)
         self.assertEqual(run("doctor", "--project", self.root, "--quick", "--managed-dir", str(self.managed)).returncode, 0)
 
         un = run("uninstall", "--target", self.root)
         self.assertEqual(un.returncode, 0, un.stderr)
         self.assertFalse(Path(self.root, ".claude/crew").exists())
-        self.assertFalse(Path(self.root, ".claude/bin/cc-be").exists())
+        self.assertFalse(Path(self.root, ".claude/bin/cc-auto").exists())
         self.assertFalse(Path(self.root, ".claude/bin/crew-dispatch").exists())
         settings = json.loads(Path(self.root, ".claude/settings.json").read_text())
         self.assertEqual(settings["permissions"]["deny"], ["Bash(foo:*)"])
@@ -129,17 +135,17 @@ class SetupFlowTests(unittest.TestCase):
         self.assertIn("quyền quản trị", res.stderr + res.stdout)
 
     def test_bad_inputs(self):
-        self.assertNotEqual(self.setup("--roles", "khong-co").returncode, 0)
-        self.assertNotEqual(self.setup().returncode, 0, "thiếu --roles")
-        self.assertNotEqual(self.setup("--roles", "backend", "--upgrade", "9.9.9").returncode, 0)
-        res = run("setup", "project", "--target", "/tmp", "--roles", "backend")
+        self.assertNotEqual(self.setup("--dept", "khong-co").returncode, 0)
+        self.assertNotEqual(self.setup().returncode, 0, "thiếu --dept")
+        self.assertNotEqual(self.setup("--dept", "dev", "--upgrade", "9.9.9").returncode, 0)
+        res = run("setup", "project", "--target", "/tmp", "--dept", "dev")
         self.assertNotEqual(res.returncode, 0)
 
     def test_existing_ask_rules_warned_kept_and_doctor_explains(self):
         settings = Path(self.root, ".claude", "settings.json")
         settings.parent.mkdir(exist_ok=True)
         settings.write_text(json.dumps({"permissions": {"ask": ["Bash(gcloud:*)"]}}))
-        res = self.setup("--roles", "backend")
+        res = self.setup("--dept", "dev")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("CẢNH BÁO", res.stdout)
         self.assertIn("permissions.ask", res.stdout)
@@ -149,7 +155,7 @@ class SetupFlowTests(unittest.TestCase):
 
     def _cc_auto(self, *args):
         """Chạy cc-auto với doctor và tmux giả; trả về các lệnh tmux đã được gọi."""
-        self.assertEqual(self.setup("--roles", "backend,qa,ba").returncode, 0)
+        self.install_depts("dev", "product")
         root = Path(self.root)
         doctor = root / ".claude" / "crew" / "scripts" / "doctor"
         unlock(doctor)
@@ -167,7 +173,7 @@ class SetupFlowTests(unittest.TestCase):
         res, calls = self._cc_auto("--all")
         self.assertEqual(res.returncode, 0, res.stderr)
         names = [c.split()[c.split().index("-n") + 1] for c in calls if "-n" in c.split()]
-        self.assertEqual(names, ["ky-thuat", "san-pham"])
+        self.assertEqual(names, ["dev", "product"])
         self.assertTrue(all("cc-auto" in c for c in calls[:2]))
         self.assertTrue(calls[-1].startswith("attach"))
         self.assertEqual(set((Path(self.root) / "tmux.log.env").read_text().split()), {"TMUXENV=/tmp/tmux-1/default,1,0"})  # không ghi đè biến TMUX
@@ -178,8 +184,14 @@ class SetupFlowTests(unittest.TestCase):
             self.assertEqual(res.returncode, 2, flag)
             self.assertIn("--all", res.stderr)
 
+    def test_cc_auto_has_no_per_role_session(self):
+        for role in ("backend", "qa", "ba"):
+            res, _ = self._cc_auto(role)
+            self.assertEqual(res.returncode, 2, role)
+            self.assertIn("không có phòng ban", res.stderr)
+
     def test_cc_auto_bypasses_permissions_only_after_risk_accepted(self):
-        self.assertEqual(self.setup("--roles", "backend,qa").returncode, 0)
+        self.assertEqual(self.setup("--dept", "dev").returncode, 0)
         root = Path(self.root)
         doctor = root / ".claude" / "crew" / "scripts" / "doctor"
         unlock(doctor)
@@ -191,14 +203,14 @@ class SetupFlowTests(unittest.TestCase):
         auto = str(root / ".claude" / "bin" / "cc-auto")
         consent = root / "accepted"
         env = {**os.environ, "CLAUDE_BIN": str(fake), "CREW_CONSENT": str(consent)}
-        for target in ("ky-thuat", "backend"):
+        for target in ("dev", "--resume"):  # phòng ban, và phiên thường không chọn phòng
             subprocess.run([auto, target], capture_output=True, text=True, env=env, cwd=root, check=True)
             out = log.read_text()
             self.assertIn("--permission-mode auto", out)
             self.assertIn("FULL=\n", out)
             log.unlink()
         consent.write_text("{}")
-        for target in ("ky-thuat", "backend"):
+        for target in ("dev", "--resume"):  # phòng ban, và phiên thường không chọn phòng
             subprocess.run([auto, target], capture_output=True, text=True, env=env, cwd=root, check=True)
             out = log.read_text()
             self.assertIn("--permission-mode bypassPermissions", out)
@@ -206,7 +218,7 @@ class SetupFlowTests(unittest.TestCase):
             log.unlink()
 
     def test_cc_auto_department_menu_launches_leader_with_prompt_and_plugin(self):
-        self.assertEqual(self.setup("--roles", "backend,qa,ba").returncode, 0)
+        self.install_depts("dev", "product")
         root = Path(self.root)
         doctor = root / ".claude" / "crew" / "scripts" / "doctor"
         unlock(doctor)
@@ -217,24 +229,19 @@ class SetupFlowTests(unittest.TestCase):
         fake.chmod(0o755)
         env = {**os.environ, "CLAUDE_BIN": str(fake)}
         auto = str(root / ".claude" / "bin" / "cc-auto")
-        res = subprocess.run([auto, "san-pham"], capture_output=True, text=True, env=env, cwd=root)  # chọn thẳng mã phòng
+        res = subprocess.run([auto, "product"], capture_output=True, text=True, env=env, cwd=root)  # chọn thẳng mã phòng
         self.assertEqual(res.returncode, 0, res.stderr)
         out = log.read_text()
         self.assertIn("--plugin-dir", out)
         self.assertIn("dept-leader", out)
         self.assertIn("--append-system-prompt", out)
         self.assertIn("TRƯỞNG PHÒNG Sản phẩm", out)
-        self.assertIn("DEPT=san-pham", out)
+        self.assertIn("DEPT=product", out)
         self.assertIn("AUTO=1", out)
-        log.unlink()
-        res = subprocess.run([auto, "backend"], capture_output=True, text=True, env=env, cwd=root)  # mã vai trò vẫn chạy kiểu cũ
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("role-backend", log.read_text())
-        self.assertNotIn("dept-leader", log.read_text())
 
     def test_cc_auto_department_app_mode_opens_deep_link_in_new_worktree(self):
         import urllib.parse
-        self.assertEqual(self.setup("--roles", "backend,qa,ba").returncode, 0)
+        self.install_depts("dev", "product")
         root = Path(self.root)
         doctor = root / ".claude" / "crew" / "scripts" / "doctor"
         unlock(doctor)
@@ -245,21 +252,21 @@ class SetupFlowTests(unittest.TestCase):
         fake.chmod(0o755)
         env = {**os.environ, "OPEN_BIN": str(fake)}
         auto = str(root / ".claude" / "bin" / "cc-auto")
-        res = subprocess.run([auto, "ky-thuat", "--app"], capture_output=True, text=True, env=env, cwd=root, stdin=subprocess.DEVNULL)
+        res = subprocess.run([auto, "dev", "--app"], capture_output=True, text=True, env=env, cwd=root, stdin=subprocess.DEVNULL)
         self.assertEqual(res.returncode, 0, res.stderr)
         url = log.read_text().strip()
         self.assertTrue(url.startswith("claude://code/new?folder="), url)
         q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         folder = Path(q["folder"][0])
-        self.assertIn("auto-ky-thuat-", folder.name)
+        self.assertIn("auto-dev-", folder.name)
         self.assertTrue(folder.is_dir())
         self.assertIn("TRƯỞNG PHÒNG Kỹ thuật", q["q"][0])
         self.assertLess(len(q["q"][0]), 14000)
         local = json.loads((folder / ".claude" / "settings.local.json").read_text())
         self.assertEqual(local["env"]["GUARDRAILS_AUTO"], "1")
-        self.assertEqual(local["env"]["CREW_DEPT"], "ky-thuat")
+        self.assertEqual(local["env"]["CREW_DEPT"], "dev")
         agents = sorted(p.stem for p in (folder / ".claude" / "agents").glob("*.md"))
-        self.assertEqual(agents, ["backend", "qa"])  # chỉ nhân viên đã cài của phòng, phòng khác (ba) không có
+        self.assertEqual(agents, sorted(["backend", "frontend", "mobile", "qa", "devops", "security", "dba", "lead"]))  # đủ mọi vai trò của phòng, phòng khác (ba) không có
         hooks = json.dumps(local["hooks"])
         for name in ("scope-guard", "agent-gate", "review-gate"):
             self.assertIn(f"/hooks/{name}.py", hooks)
@@ -268,7 +275,7 @@ class SetupFlowTests(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
 
     def test_cc_auto_all_needs_tmux(self):
-        self.assertEqual(self.setup("--roles", "backend").returncode, 0)
+        self.assertEqual(self.setup("--dept", "dev").returncode, 0)
         root = Path(self.root)
         doctor = root / ".claude" / "crew" / "scripts" / "doctor"
         unlock(doctor)
@@ -280,7 +287,7 @@ class SetupFlowTests(unittest.TestCase):
 
     def test_setup_never_touches_secrets(self):
         Path(self.root, ".env").write_text("TOKEN=real-looking-value\n")
-        self.assertEqual(self.setup("--roles", "backend").returncode, 0)
+        self.assertEqual(self.setup("--dept", "dev").returncode, 0)
         self.assertEqual(Path(self.root, ".env").read_text(), "TOKEN=real-looking-value\n")
         for p in Path(self.root, ".claude").rglob("*"):
             if p.is_file():

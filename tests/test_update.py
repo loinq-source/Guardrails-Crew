@@ -49,62 +49,79 @@ class UpdateTest(unittest.TestCase):
     def tearDown(self):
         self._h.cleanup()
 
-    def install_public(self, roles="ba"):
-        r = py(INSTALL, "--scope", "public", "--roles", roles, "--home", str(self.home), "--dev")
+    def install_project(self, dept="product"):
+        self.proj = self.home / "proj"
+        self.proj.mkdir(exist_ok=True)
+        if not (self.proj / ".git").exists():
+            git("init", "-q", cwd=self.proj)
+        r = py(INSTALL, "--dept", dept, "--target", str(self.proj), "--dev", "--home", str(self.home))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def update(self, *flags):
+        return py(UPDATE, *flags, "--home", str(self.home), "--target", str(self.proj), "--repo", self.url)
+
     def lock(self):
-        return json.loads((self.home / ".claude" / "crew.lock.json").read_text())
+        return json.loads((self.proj / ".claude" / "crew.lock.json").read_text())
 
     def test_nothing_installed(self):
-        r = py(UPDATE, "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+        self.proj = self.home
+        r = self.update()
         self.assertEqual(r.returncode, 1)
         self.assertIn("Chưa cài", r.stdout)
 
     def test_check_and_dry_run_change_nothing(self):
-        self.install_public()
+        self.install_project()
         before = self.lock()
         for flag in ("--check", "--dry-run"):
-            r = py(UPDATE, flag, "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+            r = self.update(flag)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("v9.9.9", r.stdout)  # bỏ qua v10.0.0-rc1, latest, v9.9
             self.assertEqual(self.lock(), before)
             self.assertFalse((self.home / ".gc").exists())
 
-    def test_updates_to_latest_tag_and_keeps_roles(self):
-        self.install_public("ba,qa")
-        r = py(UPDATE, "--scope", "public", "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+    def test_updates_to_latest_tag_and_keeps_departments(self):
+        self.install_project("product")
+        self.assertEqual(py(INSTALL, "--dept", "data", "--target", str(self.proj), "--dev", "--home", str(self.home), "--no-app").returncode, 0)
+        r = self.update()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         lock = self.lock()
         self.assertEqual(lock["version"], "9.9.9")
-        self.assertEqual(sorted(lock["roles"]), ["ba", "qa"])
+        self.assertEqual((lock["depts"], sorted(lock["roles"])), (["data", "product"], ["ba", "da", "pm", "ux"]))
         self.assertEqual((self.home / ".gc" / "VERSION").read_text().strip(), "9.9.9")
         self.assertFalse((self.home / ".gc.new").exists())
-        again = py(UPDATE, "--check", "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
-        self.assertIn("đã mới nhất", again.stdout)
+        self.assertIn("đã mới nhất", self.update("--check").stdout)
+        self.assertTrue((self.proj / "QUESTIONS.md").exists())
 
-    def test_updates_local_project(self):
-        proj = self.home / "proj"
-        proj.mkdir()
-        git("init", "-q", cwd=proj)
-        r = py(INSTALL, "--scope", "local", "--roles", "ba", "--target", str(proj), "--dev", "--home", str(self.home))
+    def test_old_lock_with_only_roles_is_mapped_to_its_department(self):
+        self.install_project("product")
+        p = self.proj / ".claude" / "crew.lock.json"
+        data = json.loads(p.read_text())
+        data.pop("depts")
+        data["roles"] = ["ba"]
+        p.write_text(json.dumps(data))
+        r = self.update()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        r = py(UPDATE, "--scope", "local", "--home", str(self.home), "--target", str(proj), "--repo", self.url)
+        self.assertEqual((self.lock()["depts"], sorted(self.lock()["roles"])), (["product"], ["ba", "pm", "ux"]))
+
+    def test_old_user_level_install_is_not_updated_and_points_to_reinstall(self):
+        self.proj = self.home / "elsewhere"
+        self.proj.mkdir()
+        claude = self.home / ".claude"
+        claude.mkdir()
+        (claude / "crew.lock.json").write_text(json.dumps({"version": "1.0.0", "scope": "user", "roles": ["ba"]}))
+        r = self.update()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        lock = json.loads((proj / ".claude" / "crew.lock.json").read_text())
-        self.assertEqual((lock["version"], lock["roles"]), ("9.9.9", ["ba"]))
-        self.assertTrue((proj / "QUESTIONS.md").exists())
+        self.assertIn("không còn được hỗ trợ", r.stdout)
+        self.assertEqual(json.loads((claude / "crew.lock.json").read_text())["version"], "1.0.0")
 
     def test_registers_app_commands_from_final_path_not_temp_dir(self):
-        proj = self.home / "proj"
-        proj.mkdir()
-        git("init", "-q", cwd=proj)
-        py(INSTALL, "--scope", "local", "--roles", "ba", "--target", str(proj), "--dev", "--home", str(self.home))
+        self.install_project()
+        proj = self.proj
         log = self.home / "claude.log"
         fake = self.home / "fake-claude"
         fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
         fake.chmod(0o755)
-        r = subprocess.run([sys.executable, str(UPDATE), "--scope", "local", "--home", str(self.home), "--target", str(proj), "--repo", self.url],
+        r = subprocess.run([sys.executable, str(UPDATE), "--home", str(self.home), "--target", str(proj), "--repo", self.url],
                            capture_output=True, text=True, env={**os.environ, "CLAUDE_BIN": str(fake)})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(log.exists(), r.stdout + r.stderr)
@@ -113,12 +130,12 @@ class UpdateTest(unittest.TestCase):
         self.assertFalse(any(".gc.new" in c for c in calls), calls)
 
     def test_never_downgrades(self):
-        self.install_public()
-        p = self.home / ".claude" / "crew.lock.json"
+        self.install_project()
+        p = self.proj / ".claude" / "crew.lock.json"
         data = json.loads(p.read_text())
         data["version"] = "99.0.0"
         p.write_text(json.dumps(data))
-        r = py(UPDATE, "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+        r = self.update()
         self.assertEqual(r.returncode, 0)
         self.assertIn("bỏ qua", r.stdout)
         self.assertEqual(self.lock()["version"], "99.0.0")

@@ -12,23 +12,17 @@
 ~/.gc/scripts/uninstall
 ```
 
-Lệnh hỏi bạn gỡ kiểu nào:
-
-```text
-Gỡ kiểu nào?
-  1) Local  - gỡ khỏi dự án (thư mục hiện tại hoặc --target)
-  2) Public - gỡ khỏi ~/.claude của user hiện tại
-```
+Lệnh gỡ khỏi dự án (đứng trong dự án, hoặc `--target`). Bản cài cũ ở `~/.claude` (kiểu public, đã bỏ) vẫn gỡ được bằng `--scope public`.
 
 Muốn khỏi bị hỏi:
 
 | Muốn | Lệnh |
 | --- | --- |
 | Gỡ khỏi dự án | `~/.gc/scripts/uninstall --scope local` (thêm `--target /đường/dẫn` nếu không đứng trong dự án) |
-| Gỡ khỏi `~/.claude` | `~/.gc/scripts/uninstall --scope public` |
+| Gỡ bản cài cũ ở `~/.claude` | `~/.gc/scripts/uninstall --scope public` |
 | Gỡ luôn gói quản trị của máy | thêm `--admin` (dùng sudo) |
 
-Trong ứng dụng gõ `/crew:uninstall public` (hoặc `local`; thêm `dry-run` để xem trước). Cần có `~/.gc`.
+Trong ứng dụng gõ `/crew:uninstall` (thêm `dry-run` để xem trước). Cần có `~/.gc`.
 
 ## Bước 3. Dọn nốt (tuỳ chọn)
 

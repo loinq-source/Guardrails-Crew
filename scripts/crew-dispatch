@@ -238,7 +238,7 @@ def cmd_prompt(slug: str, from_dept: str = "", request: str = "") -> int:
 def cmd_choose() -> int:
     avail = available_departments()
     if not avail:
-        fail("Chưa cài vai trò nào thuộc phòng ban nào. Dùng scripts/install --roles ... để cài.")
+        fail("Chưa cài vai trò nào thuộc phòng ban nào. Dùng scripts/install --dept <mã-phòng> để cài.")
     slugs = list(avail)
     print("Chọn phòng ban:", file=sys.stderr)
     for i, s in enumerate(slugs, 1):

@@ -266,26 +266,22 @@ def build():
     emit(leader / "hooks" / "lib" / "guardlib.py", common_lib.read_text(), True)
     # ---- crew: lệnh /crew:* cho ứng dụng (VS Code, desktop)
     crew = ROOT / "plugins" / "crew"
-    aliases = {r["alias"][3:]: k for k, r in ROLES.items()}
-    desc = "Lệnh /crew:* trong ứng dụng Claude Code: cài, gỡ, kiểm tra, xem trạng thái và bật vai trò cho dự án."
+    desc = "Lệnh /crew:* trong ứng dụng Claude Code: cài phòng ban, gỡ, kiểm tra, xem trạng thái, cập nhật."
     plugins.append({"name": "crew", "source": "./plugins/crew", "description": desc})
     emit(crew / ".claude-plugin" / "plugin.json", plugin_json("crew", desc))
-    emit(crew / "scripts" / "crew-tool.py", (HERE / "crew_tool.py").read_text().replace("__ROLES__", json.dumps(aliases, ensure_ascii=False)), True)
+    emit(crew / "scripts" / "crew-tool.py", (HERE / "crew_tool.py").read_text().replace("__DEPTS__", json.dumps(list(json.loads((ROOT / "departments.json").read_text())), ensure_ascii=False)), True)
     tool = "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/crew-tool.py\""
     allow = 'Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)'  # đường dẫn trong lệnh có dấu ngoặc kép
 
     def crew_skill(name, description, body, hint=None):
         fm = f"---\nname: {name}\ndescription: {description}\ndisable-model-invocation: true\nallowed-tools: {allow}\n" + (f"argument-hint: {hint}\n" if hint else "") + "---\n\n"
         emit(crew / "skills" / name / "SKILL.md", fm + body + "\n\nHãy chuyển nguyên văn kết quả ở trên cho người dùng, ngắn gọn. Không chạy thêm lệnh nào khác.\n")
-    crew_skill("status", "Xem guardrails-crew đã cài chưa, phiên bản nào, vai trò nào đang bật.", f"!`{tool} status`")
-    crew_skill("update", "Cập nhật guardrails-crew lên tag mới nhất: /crew:update [check] [dry-run] [local|public].", f"!`{tool} update $ARGUMENTS`", "[check] [dry-run] [local|public]")
-    crew_skill("auto", "Kiểm tra điều kiện chạy agent tự động và in lệnh cc-auto cần chạy trong terminal: /crew:auto [--all|mã-phòng|vai-trò].", f"!`{tool} auto $ARGUMENTS`", "[--all|mã-phòng|vai-trò]")
+    crew_skill("status", "Xem guardrails-crew đã cài chưa, phiên bản nào, phòng ban nào.", f"!`{tool} status`")
+    crew_skill("update", "Cập nhật guardrails-crew lên tag mới nhất: /crew:update [check] [dry-run].", f"!`{tool} update $ARGUMENTS`", "[check] [dry-run]")
+    crew_skill("auto", "Kiểm tra điều kiện chạy agent tự động và in lệnh cc-auto cần chạy trong terminal: /crew:auto [--all|mã-phòng].", f"!`{tool} auto $ARGUMENTS`", "[--all|mã-phòng]")
     crew_skill("doctor", "Kiểm tra sức khoẻ cài đặt guardrails-crew (cần đã cài qua /crew:install).", f"!`{tool} doctor`")
-    crew_skill("install", "Cài guardrails-crew: /crew:install <vai-trò,...> [local|public] [dry-run].", f"!`{tool} install $ARGUMENTS`", "<vai-trò,...> [local|public] [dry-run]")
-    crew_skill("uninstall", "Gỡ guardrails-crew: /crew:uninstall [local|public] [dry-run].", f"!`{tool} uninstall $ARGUMENTS`", "[local|public] [dry-run]")
-    for a, k in sorted(aliases.items()):
-        crew_skill(a, f"Bật vai trò {k} (cc-{a}) cho dự án này và tắt các vai trò khác.", f"!`{tool} role {a}`")
-    crew_skill("off", "Tắt mọi vai trò guardrails-crew cho dự án này (giữ lớp chung).", f"!`{tool} role off`")
+    crew_skill("install", "Cài MỘT phòng ban vào dự án, có sẵn mọi vai trò: /crew:install <mã-phòng> [dry-run].", f"!`{tool} install $ARGUMENTS`", "<mã-phòng> [dry-run]")
+    crew_skill("uninstall", "Gỡ guardrails-crew khỏi dự án: /crew:uninstall [dry-run].", f"!`{tool} uninstall $ARGUMENTS`", "[dry-run]")
     emit(ROOT / ".claude-plugin" / "marketplace.json",
          j({"name": "guardrails-crew", "owner": {"name": "guardrails-crew maintainers"},
             "metadata": {"description": "Guardrails và vai trò cho Claude Code", "version": VERSION}, "plugins": plugins}))

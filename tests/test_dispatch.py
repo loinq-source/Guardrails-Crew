@@ -60,7 +60,7 @@ print("Đã viết xong done.txt")
 
 
     def test_member_cannot_ask_other_department(self):
-        self.assertEqual(self.dispatch("ask", "san-pham", "gì đó", env={"CREW_ROLE": "backend"}).returncode, 4)
+        self.assertEqual(self.dispatch("ask", "product", "gì đó", env={"CREW_ROLE": "backend"}).returncode, 4)
 
 
 
@@ -82,50 +82,50 @@ print("Đã viết xong done.txt")
 
 
     def test_departments_listed_and_prompt_names_members_and_rules(self):
-        r = self.dispatch("prompt", "ky-thuat")
+        r = self.dispatch("prompt", "dev")
         self.assertEqual(r.returncode, 0, r.stderr)
-        for want in ("TRƯỞNG PHÒNG Kỹ thuật", "- backend: mô tả backend", "- qa: mô tả qa", "- san-pham (Sản phẩm)",
-                     "KHÔNG merge PR", "agent/ky-thuat-"):
+        for want in ("TRƯỞNG PHÒNG Kỹ thuật", "- backend: mô tả backend", "- qa: mô tả qa", "- product (Sản phẩm)",
+                     "KHÔNG merge PR", "agent/dev-"):
             self.assertIn(want, r.stdout)
         self.assertNotIn("- ba:", r.stdout)  # ba thuộc phòng khác
-        self.assertEqual(self.dispatch("prompt", "du-lieu").returncode, 2, "phòng chưa cài nhân viên nào thì không có")
+        self.assertEqual(self.dispatch("prompt", "data").returncode, 2, "phòng chưa cài nhân viên nào thì không có")
         self.assertEqual(self.dispatch("prompt", "x;y").returncode, 2)
 
     def test_choose_menu_lists_only_departments_with_installed_staff(self):
         r = subprocess.run([sys.executable, str(DISPATCH), "choose"], cwd=self.proj, input="2\n", capture_output=True, text=True, env=self.env)
-        self.assertEqual(r.stdout.strip(), "san-pham")
+        self.assertEqual(r.stdout.strip(), "product")
         self.assertIn("Kỹ thuật", r.stderr)
         self.assertNotIn("Dữ liệu", r.stderr)
         bad = subprocess.run([sys.executable, str(DISPATCH), "choose"], cwd=self.proj, input="9\n", capture_output=True, text=True, env=self.env)
         self.assertNotEqual(bad.returncode, 0)
 
     def test_ask_runs_other_leader_with_depth_and_dept_env(self):
-        r = self.dispatch("ask", "san-pham", "viết đặc tả cho trang đăng nhập", env={"CREW_DEPT": "ky-thuat"})
+        r = self.dispatch("ask", "product", "viết đặc tả cho trang đăng nhập", env={"CREW_DEPT": "dev"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         call = json.loads(self.log.read_text().splitlines()[0])
         self.assertIn(str(self.proj / ".claude" / "crew" / "plugins" / "dept-leader"), call["argv"])
         prompt = [a for a in call["argv"] if "TRƯỞNG PHÒNG" in a][0]
         self.assertIn("TRƯỞNG PHÒNG Sản phẩm", prompt)
-        self.assertIn("YÊU CẦU TỪ TRƯỞNG PHÒNG ky-thuat", prompt)
+        self.assertIn("YÊU CẦU TỪ TRƯỞNG PHÒNG dev", prompt)
         self.assertIn("viết đặc tả cho trang đăng nhập", prompt)
         self.assertIn("KHÔNG mở Pull Request", prompt)
-        self.assertIn("trưởng phòng san-pham", r.stdout)
+        self.assertIn("trưởng phòng product", r.stdout)
 
     def test_ask_refuses_chain_self_unknown_and_shares_cap(self):
-        self.assertEqual(self.dispatch("ask", "san-pham", "x", env={"CREW_DEPTH": "1"}).returncode, 4)
-        self.assertNotEqual(self.dispatch("ask", "ky-thuat", "x", env={"CREW_DEPT": "ky-thuat"}).returncode, 0)
-        self.assertNotEqual(self.dispatch("ask", "du-lieu", "x").returncode, 0)
-        self.assertNotEqual(self.dispatch("ask", "san-pham", "").returncode, 0)
+        self.assertEqual(self.dispatch("ask", "product", "x", env={"CREW_DEPTH": "1"}).returncode, 4)
+        self.assertNotEqual(self.dispatch("ask", "dev", "x", env={"CREW_DEPT": "dev"}).returncode, 0)
+        self.assertNotEqual(self.dispatch("ask", "data", "x").returncode, 0)
+        self.assertNotEqual(self.dispatch("ask", "product", "").returncode, 0)
         self.assertFalse(self.log.exists())
         env = {"CREW_DISPATCH_MAX": "1"}
-        self.assertEqual(self.dispatch("ask", "san-pham", "a", env=env).returncode, 0)
-        self.assertEqual(self.dispatch("ask", "san-pham", "b", env=env).returncode, 3)  # trần số lần giao việc mỗi lần chạy
+        self.assertEqual(self.dispatch("ask", "product", "a", env=env).returncode, 0)
+        self.assertEqual(self.dispatch("ask", "product", "b", env=env).returncode, 3)  # trần số lần giao việc mỗi lần chạy
 
     # ---- nhân viên là sub-agent của leader
     PLUGIN = ROOT / "plugins" / "dept-leader"
 
     def hook(self, script, event, env=None):
-        full = {**self.env, "CREW_DEPT": "ky-thuat", "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(self.proj), **(env or {})}
+        full = {**self.env, "CREW_DEPT": "dev", "GUARDRAILS_AUTO": "1", "CLAUDE_PROJECT_DIR": str(self.proj), **(env or {})}
         ev = {"cwd": str(self.proj), "session_id": "t", **event}
         return subprocess.run([sys.executable, str(self.PLUGIN / "hooks" / script)], input=json.dumps(ev), capture_output=True,
                               text=True, env=full, cwd=self.proj)
@@ -134,7 +134,7 @@ print("Đã viết xong done.txt")
         return {"hook_event_name": event, "tool_name": "Agent", "tool_input": {"subagent_type": f"dept-leader:{role}", "description": "thêm endpoint"}, **extra}
 
     def test_leader_prompt_uses_subagents_and_describes_redo_then_new_approach(self):
-        out = self.dispatch("prompt", "ky-thuat").stdout
+        out = self.dispatch("prompt", "dev").stdout
         for want in ("công cụ Agent", "tiền tố `dept-leader:`", "SendMessage", "phương án khác", "TỪ ĐẦU", "crew-dispatch review", "DUY NHẤT nói chuyện với người dùng"):
             self.assertIn(want, out)
         for gone in ("crew-dispatch run", "crew-dispatch consult"):
@@ -173,7 +173,7 @@ print("Đã viết xong done.txt")
         done = self.hook("agent-gate.py", self.agent_call(event="PostToolUse"))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("crew-dispatch review backend-1", done.stdout)
-        self.assertEqual(self.dispatch("pending", env={"CREW_DEPT": "ky-thuat"}).stdout.split(), ["backend-1"])
+        self.assertEqual(self.dispatch("pending", env={"CREW_DEPT": "dev"}).stdout.split(), ["backend-1"])
 
         def bash(cmd):
             return self.hook("scope-guard.py", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": cmd}})
@@ -189,7 +189,7 @@ print("Đã viết xong done.txt")
         self.assertIn("backend-1", stopping().stderr)
         self.assertEqual(stopping(active=True).returncode, 0)  # đã nhắc một lần thì không kẹt vòng lặp
         self.assertEqual(stopping(auto="0").returncode, 0)
-        rv = lambda *a, env=None: self.dispatch("review", *a, env={"CREW_DEPT": "ky-thuat", **(env or {})})
+        rv = lambda *a, env=None: self.dispatch("review", *a, env={"CREW_DEPT": "dev", **(env or {})})
         self.assertEqual(rv("backend-1", "dat", "ngắn").returncode, 2)  # thiếu đề xuất tối ưu
         self.assertEqual(rv("backend-1", "tam-duoc", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
         self.assertEqual(rv("qa-9", "dat", "Đạt, đề xuất thêm index cho cột email").returncode, 2)
@@ -204,14 +204,14 @@ print("Đã viết xong done.txt")
     def test_mcp_config_merges_member_servers(self):
         qa = self.proj / ".claude" / "crew" / "plugins" / "role-qa"
         (qa / ".mcp.json").write_text(json.dumps({"mcpServers": {"playwright": {"command": "npx", "args": ["x"]}}}))
-        got = json.loads(self.dispatch("mcp", "ky-thuat").stdout)
+        got = json.loads(self.dispatch("mcp", "dev").stdout)
         self.assertEqual(list(got["mcpServers"]), ["playwright"])
-        self.assertEqual(json.loads(self.dispatch("mcp", "san-pham").stdout), {"mcpServers": {}})
+        self.assertEqual(json.loads(self.dispatch("mcp", "product").stdout), {"mcpServers": {}})
         self.assertNotEqual(self.dispatch("mcp", "x;y").returncode, 0)
 
     def test_asked_leader_runs_without_prompts_only_after_risk_accepted(self):
         def mode(env):
-            self.assertEqual(self.dispatch("ask", "san-pham", "việc", env=env).returncode, 0)
+            self.assertEqual(self.dispatch("ask", "product", "việc", env=env).returncode, 0)
             argv = json.loads(self.log.read_text().splitlines()[-1])["argv"]
             return argv[argv.index("--permission-mode") + 1]
         self.assertEqual(mode({"CREW_CONSENT": str(self.work / "khong-co")}), "auto")
@@ -221,7 +221,7 @@ print("Đã viết xong done.txt")
         self.assertEqual(mode({"CREW_CONSENT": str(consent)}), "bypassPermissions")
 
     def test_missing_claude_leaves_no_worktree_or_count(self):
-        r = self.dispatch("ask", "san-pham", "việc", env={"CLAUDE_BIN": "khong-co-claude-nay"})
+        r = self.dispatch("ask", "product", "việc", env={"CLAUDE_BIN": "khong-co-claude-nay"})
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(git("branch", "--list", "agent/*", cwd=self.proj).stdout.strip(), "")
         self.assertFalse((self.proj / ".claude" / "crew-state").exists())

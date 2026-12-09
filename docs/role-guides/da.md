@@ -1,10 +1,10 @@
-# Data analyst (`cc-da`)
+# Data analyst (phòng Dữ liệu)
 
 > Dùng để hỏi số liệu, dựng dashboard và ghi định nghĩa chỉ số. AI chỉ chạy SQL đọc có giới hạn, chỉ ghi vào `analytics/`, không đọc dữ liệu cá nhân thô.
 
 ## Mở session
 
-Chạy `.claude/bin/cc-da` (leader sẽ cài sẵn cho bạn).
+Cài phòng **Dữ liệu** một lần (`scripts/install --dept data`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto data`; bạn nói việc với leader, leader giao cho nhân sự **da** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

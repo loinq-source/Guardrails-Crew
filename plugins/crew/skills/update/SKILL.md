@@ -1,9 +1,9 @@
 ---
 name: update
-description: Cập nhật guardrails-crew lên tag mới nhất: /crew:update [check] [dry-run] [local|public].
+description: Cập nhật guardrails-crew lên tag mới nhất: /crew:update [check] [dry-run].
 disable-model-invocation: true
 allowed-tools: Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)
-argument-hint: [check] [dry-run] [local|public]
+argument-hint: [check] [dry-run]
 ---
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/crew-tool.py" update $ARGUMENTS`

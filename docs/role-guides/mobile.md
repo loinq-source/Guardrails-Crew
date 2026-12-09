@@ -1,13 +1,10 @@
-# Mobile (`cc-mb`)
+# Mobile (phòng Kỹ thuật)
 
 > Role làm app iOS/Android: AI chỉ được ghi trong `mobile/`, build được bản thử, nhưng không được đọc khoá ký hay đẩy bản lên store.
 
 ## Mở session
 
-```bash
-.claude/bin/cc-mb              # sau khi leader chạy `setup project --roles mobile`
-.claude/bin/cc-auto mobile     # chạy tự động (cần managed settings, xem README)
-```
+Cài phòng **Kỹ thuật** một lần (`scripts/install --dept dev`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto dev`; bạn nói việc với leader, leader giao cho nhân sự **mobile** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 

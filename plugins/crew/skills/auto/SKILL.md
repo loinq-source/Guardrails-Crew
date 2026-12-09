@@ -1,9 +1,9 @@
 ---
 name: auto
-description: Kiểm tra điều kiện chạy agent tự động và in lệnh cc-auto cần chạy trong terminal: /crew:auto [--all|mã-phòng|vai-trò].
+description: Kiểm tra điều kiện chạy agent tự động và in lệnh cc-auto cần chạy trong terminal: /crew:auto [--all|mã-phòng].
 disable-model-invocation: true
 allowed-tools: Bash(python3 *crew-tool.py" *), Bash(python3 *crew-tool.py *)
-argument-hint: [--all|mã-phòng|vai-trò]
+argument-hint: [--all|mã-phòng]
 ---
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/crew-tool.py" auto $ARGUMENTS`

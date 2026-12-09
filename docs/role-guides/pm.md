@@ -1,10 +1,10 @@
-# PM / Scrum master (`cc-pm`)
+# PM / Scrum master (phòng Sản phẩm)
 
 > Dùng để làm báo cáo sprint, tóm tắt standup và nhật ký rủi ro. AI chỉ ghi vào `docs/reports/`, không sửa code, không commit.
 
 ## Mở session
 
-Chạy `.claude/bin/cc-pm` (leader sẽ cài sẵn cho bạn).
+Cài phòng **Sản phẩm** một lần (`scripts/install --dept product`): vai trò này có sẵn trong phòng. Mở phòng bằng `cc-auto product`; bạn nói việc với leader, leader giao cho nhân sự **pm** trong bản đồ agent. Không có lệnh riêng cho vai trò.
 
 ## AI được làm gì / không được làm gì
 
