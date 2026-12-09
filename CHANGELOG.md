@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- `scripts/update` (và `/crew:update` trong ứng dụng): tự tìm tag `vX.Y.Z` mới nhất, cập nhật cả bản local và public giữ nguyên vai trò đã cài; có `--check`, `--dry-run`; không hạ phiên bản.
+
 ## 1.4.0
 
 - Plugin `crew`: lệnh `/crew:*` dùng được trong ứng dụng (VS Code, desktop): `status`, `install`, `uninstall`, `doctor`, `off` và `/crew:<vai trò>` (be, fe, qa, ba...) để bật vai trò cho dự án. Chưa thử trong ứng dụng thật; xem `docs/app.md`.

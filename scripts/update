@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""update: cập nhật guardrails-crew lên tag mới nhất bằng MỘT lệnh.
+
+  ~/.gc/scripts/update              tìm tag mới nhất, tải về, cài lại cho mọi nơi đã cài (dự án hiện tại và/hoặc ~/.claude)
+  ~/.gc/scripts/update --check      chỉ xem bản đang cài và bản mới nhất, không đổi gì
+  ~/.gc/scripts/update --dry-run    xem sẽ làm gì, không ghi gì
+  ~/.gc/scripts/update --target DIR dự án cần cập nhật (mặc định thư mục hiện tại)
+  ~/.gc/scripts/update --scope local|public   chỉ cập nhật một nơi
+
+Giữ nguyên vai trò đã cài (đọc từ crew.lock.json) và người sở hữu CODEOWNERS. Chỉ nhận tag dạng vX.Y.Z, không bao giờ
+cài từ nhánh main, không bao giờ hạ phiên bản. Cần mạng để hỏi GitHub tag mới nhất.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_URL = "https://github.com/loinq-source/Guardrails-Crew"
+TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+
+
+def ver(s: str) -> tuple:
+    m = TAG_RE.match(s if s.startswith("v") else "v" + s)
+    return tuple(int(x) for x in m.groups()) if m else ()
+
+
+def latest_tag(url: str) -> str:
+    r = subprocess.run(["git", "ls-remote", "--tags", "--refs", url], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"Không hỏi được GitHub ({r.stderr.strip()[:200]}). Kiểm tra mạng rồi chạy lại.")
+    tags = [ln.split("refs/tags/")[-1] for ln in r.stdout.splitlines() if "refs/tags/" in ln]
+    tags = [t for t in tags if TAG_RE.match(t)]
+    if not tags:
+        raise SystemExit("Không thấy tag phát hành nào (dạng vX.Y.Z).")
+    return max(tags, key=ver)
+
+
+def load(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def installs(target: Path, home: Path, scope: str | None) -> list[dict]:
+    found = []
+    for name, root in (("local", target), ("public", home)):
+        if scope and scope != name:
+            continue
+        lock = load(root / ".claude" / "crew.lock.json")
+        if lock.get("version") and (name == "public") == (lock.get("scope") == "user"):
+            found.append({"scope": name, "version": lock["version"], "roles": lock.get("roles", [])})
+    return found
+
+
+def run(cmd: list[str]) -> int:
+    print("    $ " + " ".join(cmd), flush=True)
+    return subprocess.run(cmd).returncode
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="update", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--target", default=".", help="dự án cần cập nhật (mặc định thư mục hiện tại)")
+    p.add_argument("--scope", choices=["local", "public"])
+    p.add_argument("--check", action="store_true", help="chỉ báo bản đang cài và bản mới nhất")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--repo", default=REPO_URL, help=argparse.SUPPRESS)  # chỉ dùng cho test
+    p.add_argument("--home", help=argparse.SUPPRESS)  # chỉ dùng cho test
+    a = p.parse_args()
+
+    home = Path(a.home) if a.home else Path.home()
+    target = Path(a.target).resolve()
+    found = installs(target, home, a.scope)
+    if not found:
+        print("Chưa cài guardrails-crew ở đâu (không thấy crew.lock.json trong dự án hay ~/.claude). Dùng `scripts/install` để cài.")
+        return 1
+    latest = latest_tag(a.repo)
+    print(f"Bản mới nhất: {latest}")
+    todo = []
+    for f in found:
+        cur = ver(f["version"])
+        state = "đã mới nhất" if cur == ver(latest) else ("cần cập nhật" if cur < ver(latest) else "đang cao hơn bản phát hành, bỏ qua")
+        print(f"- {f['scope']}: đang cài {f['version']}, vai trò {', '.join(f['roles'])} -> {state}")
+        if cur < ver(latest):
+            todo.append(f)
+    if a.check or not todo:
+        print("\nCó bản mới, chạy lại không kèm --check để cập nhật." if todo else "\nKhông có gì cần cập nhật.")
+        return 0
+    if a.dry_run:
+        print(f"\n[chạy thử] sẽ tải {latest} về {home / '.gc'} rồi cài lại cho: " + ", ".join(f["scope"] for f in todo))
+        return 0
+
+    gc, new = home / ".gc", home / ".gc.new"
+    if new.exists():
+        shutil.rmtree(new)
+    print(f"\n==> Tải {latest}")
+    if run(["git", "clone", "-q", "-b", latest, "--depth", "1", a.repo, str(new)]):
+        return 1
+    if (new / "VERSION").read_text().strip() != latest[1:]:
+        shutil.rmtree(new)
+        print(f"Từ chối: VERSION trong bản tải không khớp tag {latest}.", file=sys.stderr)
+        return 1
+    for f in todo:
+        print(f"\n==> Cập nhật {f['scope']} {f['version']} -> {latest[1:]}")
+        cmd = [sys.executable, str(new / "scripts" / "install"), "--scope", f["scope"], "--roles", ",".join(f["roles"])]
+        if f["scope"] == "local":
+            cmd += ["--target", str(target)]
+        if a.home:
+            cmd += ["--home", a.home]
+        if run(cmd):
+            print("Cập nhật lỗi; giữ nguyên bản tải cũ. Bản mới ở", new, file=sys.stderr)
+            return 1
+    if gc.exists():
+        shutil.rmtree(gc)
+    new.rename(gc)
+    print(f"\nXong. Đã cập nhật lên {latest}; bản tải mới ở {gc}.")
+    return 0
+
+
+sys.exit(main())

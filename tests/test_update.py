@@ -1,0 +1,106 @@
+"""scripts/update: tìm tag mới nhất, cập nhật đúng chỗ đã cài, không hạ bản, bỏ qua tag lạ."""
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+UPDATE, INSTALL = ROOT / "scripts" / "update", ROOT / "scripts" / "install"
+
+
+def git(*args, cwd):
+    return subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=t", *args], cwd=cwd, check=True, capture_output=True, text=True)
+
+
+def py(script, *args):
+    return subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True)
+
+
+class UpdateTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        base = Path(cls._tmp.name)
+        cls.remote = base / "remote"
+        # bản "phát hành" 9.9.9 làm từ chính repo này, kèm vài tag không hợp lệ phải bị bỏ qua
+        git("clone", "-q", str(ROOT), str(cls.remote), cwd=base)
+        (cls.remote / "VERSION").write_text("9.9.9\n")
+        git("commit", "-qam", "bump", cwd=cls.remote)
+        for t in ("v9.9.9", "v10.0.0-rc1", "latest", "v9.9"):
+            git("tag", t, cwd=cls.remote)
+        cls.url = "file://" + str(cls.remote)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def setUp(self):
+        self._h = tempfile.TemporaryDirectory()
+        self.home = Path(self._h.name)
+
+    def tearDown(self):
+        self._h.cleanup()
+
+    def install_public(self, roles="ba"):
+        r = py(INSTALL, "--scope", "public", "--roles", roles, "--home", str(self.home), "--dev")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def lock(self):
+        return json.loads((self.home / ".claude" / "crew.lock.json").read_text())
+
+    def test_nothing_installed(self):
+        r = py(UPDATE, "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Chưa cài", r.stdout)
+
+    def test_check_and_dry_run_change_nothing(self):
+        self.install_public()
+        before = self.lock()
+        for flag in ("--check", "--dry-run"):
+            r = py(UPDATE, flag, "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("v9.9.9", r.stdout)  # bỏ qua v10.0.0-rc1, latest, v9.9
+            self.assertEqual(self.lock(), before)
+            self.assertFalse((self.home / ".gc").exists())
+
+    def test_updates_to_latest_tag_and_keeps_roles(self):
+        self.install_public("ba,qa")
+        r = py(UPDATE, "--scope", "public", "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lock = self.lock()
+        self.assertEqual(lock["version"], "9.9.9")
+        self.assertEqual(sorted(lock["roles"]), ["ba", "qa"])
+        self.assertEqual((self.home / ".gc" / "VERSION").read_text().strip(), "9.9.9")
+        self.assertFalse((self.home / ".gc.new").exists())
+        again = py(UPDATE, "--check", "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+        self.assertIn("đã mới nhất", again.stdout)
+
+    def test_updates_local_project(self):
+        proj = self.home / "proj"
+        proj.mkdir()
+        git("init", "-q", cwd=proj)
+        r = py(INSTALL, "--scope", "local", "--roles", "ba", "--target", str(proj), "--dev")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = py(UPDATE, "--scope", "local", "--home", str(self.home), "--target", str(proj), "--repo", self.url)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lock = json.loads((proj / ".claude" / "crew.lock.json").read_text())
+        self.assertEqual((lock["version"], lock["roles"]), ("9.9.9", ["ba"]))
+        self.assertTrue((proj / "QUESTIONS.md").exists())
+
+    def test_never_downgrades(self):
+        self.install_public()
+        p = self.home / ".claude" / "crew.lock.json"
+        data = json.loads(p.read_text())
+        data["version"] = "99.0.0"
+        p.write_text(json.dumps(data))
+        r = py(UPDATE, "--home", str(self.home), "--target", str(self.home), "--repo", self.url)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("bỏ qua", r.stdout)
+        self.assertEqual(self.lock()["version"], "99.0.0")
+        self.assertFalse((self.home / ".gc").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

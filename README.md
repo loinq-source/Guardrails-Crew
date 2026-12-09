@@ -9,10 +9,10 @@ Gồm 14 vai trò: 8 vai trò viết code (backend, frontend, mobile, qa, devops
 Chạy trong thư mục dự án cần cài:
 
 ```bash
-rm -rf ~/.gc && git clone -q -b v1.4.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
+rm -rf ~/.gc && git clone -q -b v1.5.0 --depth 1 https://github.com/loinq-source/Guardrails-Crew ~/.gc && ~/.gc/scripts/install --roles backend,frontend,qa
 ```
 
-Lệnh này tải đúng bản `v1.4.0`, hỏi bạn cài **local** (vào dự án) hay **public** (vào `~/.claude` của user hiện tại, dùng ở mọi dự án), rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
+Lệnh này tải đúng bản `v1.5.0`, hỏi bạn cài **local** (vào dự án) hay **public** (vào `~/.claude` của user hiện tại, dùng ở mọi dự án), rồi tự kiểm tra. Đổi `backend,frontend,qa` thành các vai trò team bạn cần. Chi tiết và các tuỳ chọn: [Cài đặt](docs/install.md).
 
 ## Dùng hằng ngày (thành viên)
 

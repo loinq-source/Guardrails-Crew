@@ -22,6 +22,7 @@ Chỉ **người dùng gõ** mới chạy được; AI không tự gọi các l�
 | `/crew:off` | Tắt mọi vai trò, giữ lớp chung |
 | `/crew:install be,qa public` | Cài đầy đủ như lệnh terminal: tải đúng bản tag về `~/.gc` rồi cài. Thêm `local` thay `public` để cài vào dự án, thêm `dry-run` để xem trước |
 | `/crew:uninstall public` | Gỡ (`local` hoặc `public`, thêm `dry-run` để xem trước). Cần có `~/.gc` (có sau khi chạy `/crew:install`) |
+| `/crew:update` | Cập nhật lên tag mới nhất (thêm `check` để chỉ xem, `dry-run` để xem trước, `local`/`public` để chọn kiểu) |
 | `/crew:doctor` | Kiểm tra sức khoẻ cài đặt (cần có `~/.gc`) |
 
 Tên gọi ngắn `be`, `qa`... trùng với lệnh terminal `cc-be`, `cc-qa`.

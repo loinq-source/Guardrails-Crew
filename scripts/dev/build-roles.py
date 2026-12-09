@@ -198,6 +198,7 @@ def build():
         fm = f"---\nname: {name}\ndescription: {description}\ndisable-model-invocation: true\nallowed-tools: {allow}\n" + (f"argument-hint: {hint}\n" if hint else "") + "---\n\n"
         emit(crew / "skills" / name / "SKILL.md", fm + body + "\n\nHãy chuyển nguyên văn kết quả ở trên cho người dùng, ngắn gọn. Không chạy thêm lệnh nào khác.\n")
     crew_skill("status", "Xem guardrails-crew đã cài chưa, phiên bản nào, vai trò nào đang bật.", f"!`{tool} status`")
+    crew_skill("update", "Cập nhật guardrails-crew lên tag mới nhất: /crew:update [check] [dry-run] [local|public].", f"!`{tool} update $ARGUMENTS`", "[check] [dry-run] [local|public]")
     crew_skill("doctor", "Kiểm tra sức khoẻ cài đặt guardrails-crew (cần đã cài qua /crew:install).", f"!`{tool} doctor`")
     crew_skill("install", "Cài guardrails-crew: /crew:install <vai-trò,...> [local|public] [dry-run].", f"!`{tool} install $ARGUMENTS`", "<vai-trò,...> [local|public] [dry-run]")
     crew_skill("uninstall", "Gỡ guardrails-crew: /crew:uninstall [local|public] [dry-run].", f"!`{tool} uninstall $ARGUMENTS`", "[local|public] [dry-run]")

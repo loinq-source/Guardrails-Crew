@@ -53,7 +53,7 @@ class CrewToolTest(unittest.TestCase):
 
     def test_bad_inputs_rejected(self):
         for args in (("role", "../x"), ("role", "hacker"), ("role",), ("install", "be;rm -rf /"), ("install", "nonexist"),
-                     ("install",), ("uninstall", "be")):
+                     ("install",), ("uninstall", "be"), ("update", "be"), ("update", "x;y")):
             with self.subTest(args=args):
                 self.assertNotEqual(tool(*args, project=self.p, home=self.h).returncode, 0)
         self.assertFalse((self.p / ".claude").exists())
@@ -74,7 +74,7 @@ class CrewSkillsTest(unittest.TestCase):
     def test_all_skills_user_only_and_complete(self):
         names = {p.parent.name for p in (CREW / "skills").glob("*/SKILL.md")}
         roles = {"be", "fe", "mb", "qa", "ops", "sec", "db", "lead", "ba", "ux", "da", "doc", "pm", "cs"}
-        self.assertEqual(names, roles | {"status", "doctor", "install", "uninstall", "off"})
+        self.assertEqual(names, roles | {"status", "doctor", "install", "uninstall", "update", "off"})
         for n in names:
             text = (CREW / "skills" / n / "SKILL.md").read_text()
             with self.subTest(skill=n):

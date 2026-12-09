@@ -25,7 +25,7 @@ Khi chạy test cần các công cụ ở [Cài đặt](install.md#cần-chuẩn
 | `plugins/_shared/hooks/lib/guardlib.py` | Thư viện hook gốc duy nhất, `build-roles.py` chép vào từng plugin |
 | `plugins/crew/` | Lệnh `/crew:*` cho ứng dụng (do `build-roles.py` sinh từ `scripts/dev/crew_tool.py`, **không sửa tay**) |
 | `managed/`, `templates/` | Gói quản trị và file mẫu cài vào dự án |
-| `scripts/` | `install`, `setup`, `install-managed`, `doctor`, `uninstall` |
+| `scripts/` | `install`, `update`, `setup`, `install-managed`, `doctor`, `uninstall` |
 
 ## Quy ước
 

@@ -5,6 +5,7 @@
   crew-tool.py role <be|qa|...|off>        bật vai trò cho dự án này (ghi .claude/settings.local.json), tắt vai trò khác
   crew-tool.py install <roles> [local|public] [dry-run]
   crew-tool.py uninstall [local|public] [dry-run]
+  crew-tool.py update [check|dry-run] [local|public]   cập nhật lên tag mới nhất
   crew-tool.py doctor
 
 Chỉ chạy khi người dùng gõ lệnh /crew:* (skill có disable-model-invocation). Không đọc secret.
@@ -139,6 +140,35 @@ def cmd_uninstall(project: Path, home: Path, args: list[str]) -> int:
     return run(cmd + (["--dry-run"] if dry else []))
 
 
+def latest_tag() -> str:
+    r = subprocess.run(["git", "ls-remote", "--tags", "--refs", REPO_URL], capture_output=True, text=True)
+    tags = [ln.split("refs/tags/")[-1] for ln in r.stdout.splitlines() if "refs/tags/" in ln]
+    tags = [x for x in tags if re.fullmatch(r"v\d+\.\d+\.\d+", x)]
+    return max(tags, key=lambda x: tuple(int(n) for n in x[1:].split("."))) if r.returncode == 0 and tags else ""
+
+
+def cmd_update(project: Path, home: Path, args: list[str]) -> int:
+    allowed = {"check": "--check", "dry-run": "--dry-run"}
+    if any(a not in allowed and a not in ("local", "public") for a in args):
+        print("Cú pháp: /crew:update [check] [dry-run] [local|public]", file=sys.stderr)
+        return 2
+    gc = gc_dir(home)
+    if not (gc / "scripts" / "update").exists():  # chưa có bản tải: lấy tag mới nhất rồi để chính nó cập nhật
+        tag = latest_tag()
+        if not tag:
+            print("Không hỏi được GitHub để tìm tag mới nhất. Kiểm tra mạng.", file=sys.stderr)
+            return 1
+        if gc.exists():
+            import shutil
+            shutil.rmtree(gc)
+        if run(["git", "clone", "-q", "-b", tag, "--depth", "1", REPO_URL, str(gc)]):
+            return 1
+    cmd = [sys.executable, str(gc / "scripts" / "update"), "--target", str(project)]
+    for a in args:
+        cmd += [allowed[a]] if a in allowed else ["--scope", a]
+    return run(cmd)
+
+
 def cmd_doctor(project: Path, home: Path) -> int:
     script = gc_dir(home) / "scripts" / "doctor"
     if not script.exists():
@@ -164,6 +194,8 @@ def main() -> int:
         return cmd_install(project, home, rest)
     if cmd == "uninstall":
         return cmd_uninstall(project, home, rest)
+    if cmd == "update":
+        return cmd_update(project, home, rest)
     if cmd == "doctor":
         return cmd_doctor(project, home)
     print(__doc__)
