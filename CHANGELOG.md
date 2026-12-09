@@ -2,6 +2,10 @@
 
 ## Chưa phát hành
 
+- Ô nhập tin là khung nhiều dòng tự giãn (Enter gửi, Shift+Enter xuống dòng) nên thấy hết nội dung đang gõ; tin trong khung chat dài quá 3 dòng tự rút gọn kèm nút "Xem thêm" / "Rút gọn".
+- Đổi bố cục thư mục theo đội ccp: `monitor/` (ứng dụng + giao diện), `.claude/{agents,skills,hooks,team.settings.json}`, `context/`, `later/`, `CLAUDE.md`, `SETUP.md`. Vai trò khai báo trong `.claude/agents/<vai>.md`; bỏ các plugin riêng từng vai và 16 bản sao `guardlib.py`. Gói Python đổi tên `crewhub` thành `monitor` (lệnh `crewhub` giữ nguyên).
+- Bộ nhớ đội `<dự án>/.crewhub/memory/team-memory.md`: hệ thống tự ghi yêu cầu và báo cáo, leader ghi thêm bằng `remember`, lần chạy sau leader được nạp để nhớ lần trước.
+- Cấp quyền ghi phải qua người dùng: điều phối chỉ đề xuất; trưởng nhóm duyệt (`approve_access`/`deny_access`) nhưng hệ thống chỉ chấp nhận sau khi trưởng nhóm đã hỏi và người dùng đã trả lời; người dùng cũng có nút Đồng ý/Từ chối trên giao diện.
 - Thành viên có giới tính, tính cách và giọng nói riêng, hiển thị bằng chức danh (không đặt tên người); hỗ trợ tiếng Việt, English và 日本語.
 - Màn hình chào chọn ngôn ngữ và cách gọi người dùng, kèm kiểm tra sẵn sàng; lệnh `crewhub check`; cờ `--lang`, `--manager`.
 - Giọng nói đọc to câu mở đầu của mỗi tin (giọng trình duyệt).

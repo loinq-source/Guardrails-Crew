@@ -28,7 +28,7 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || { echo "Cần Py
 command -v claude >/dev/null 2>&1 || { echo "Chưa có Claude Code (lệnh 'claude'). Cài theo https://docs.claude.com/claude-code rồi chạy lại." >&2; exit 1; }
 
 src=""
-if [ -n "${BASH_SOURCE[0]:-}" ] && [ -d "$(dirname "${BASH_SOURCE[0]}")/crewhub" ]; then
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -d "$(dirname "${BASH_SOURCE[0]}")/monitor" ]; then
   src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 if [ -z "$src" ]; then
@@ -38,7 +38,9 @@ fi
 
 mkdir -p "$HOME_DIR" "$BIN_DIR"
 rm -rf "$HOME_DIR/app"; mkdir -p "$HOME_DIR/app"
-cp -R "$src/crewhub" "$HOME_DIR/app/crewhub"
+cp -R "$src/monitor" "$HOME_DIR/app/monitor"
+cp -R "$src/.claude" "$HOME_DIR/app/.claude"
+rm -f "$HOME_DIR/app/.claude/launch.json" "$HOME_DIR/app/.claude/settings.local.json"
 find "$HOME_DIR/app" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
 [ -f "$src/VERSION" ] && cp "$src/VERSION" "$HOME_DIR/VERSION"
 
@@ -46,7 +48,7 @@ cat > "$BIN_DIR/crewhub" <<SH
 #!/usr/bin/env bash
 # crewhub-managed
 export PYTHONPATH="$HOME_DIR/app\${PYTHONPATH:+:\$PYTHONPATH}"
-exec python3 -m crewhub "\$@"
+exec python3 -m monitor "\$@"
 SH
 chmod +x "$BIN_DIR/crewhub"
 

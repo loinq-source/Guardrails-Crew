@@ -1,8 +1,8 @@
 import json, subprocess, tempfile, unittest
 from pathlib import Path
 
-from crewhub.hub import Hub
-from crewhub.team import Team
+from monitor.chat import Hub
+from monitor.team import Team
 
 
 def repo():
@@ -72,7 +72,7 @@ class TeamFlow(unittest.TestCase):
         t.stop()
 
     def test_team_settings_switch_off_skill_and_guard_blocks_it(self):
-        from crewhub import settings
+        from monitor import settings
         t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
         skill = next(i for i in settings.skills_of("backend"))["name"]
         self.assertIsNone(settings.blocked(t.settings_path, "backend", "Skill", {"skill": "cc-backend:" + skill}))
@@ -84,7 +84,9 @@ class TeamFlow(unittest.TestCase):
         with self.assertRaises(ValueError):
             t.change_settings({"role": "backend", "id": "skill:khong-co", "on": False})
         cfg = json.loads(t.members["backend"]._settings().read_text())
-        self.assertIn("crewhub.guard", cfg["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
+        cmds = [h["command"] for m in cfg["hooks"]["PreToolUse"] for h in m["hooks"]]
+        self.assertTrue(any("monitor.guard" in c for c in cmds))
+        self.assertTrue(any(c.startswith("python3 ") and "scope_guard.py" in c for c in cmds))
         t.change_settings({"reset": True})
         self.assertIsNone(settings.blocked(t.settings_path, "backend", "WebFetch", {}))
         t.stop()
@@ -95,24 +97,66 @@ class TeamFlow(unittest.TestCase):
         self.assertIn("chỉ coordinator", t.tool("backend", "grant_access", {"role": "frontend", "path": "x/**", "reason": "r"}))
         for bad in ("**", "/etc/passwd", "../x/**", ".git/hooks/**", ".env", "a/secrets/**", "~/x"):
             self.assertIn("bị từ chối", t.tool("coordinator", "grant_access", {"role": "frontend", "path": bad, "reason": "r"}), bad)
-        self.assertIn("lý do", t.tool("coordinator", "grant_access", {"role": "frontend", "path": "crewhub/web/**", "reason": ""}))
+        self.assertIn("lý do", t.tool("coordinator", "grant_access", {"role": "frontend", "path": "monitor/web/**", "reason": ""}))
         wt = t.members["frontend"].cwd
-        out = t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/crewhub/web/**", "reason": "sửa giao diện"})
-        self.assertIn("crewhub/web/**", out)
-        self.assertEqual(t.grant_list()[0]["glob"], "crewhub/web/**")
-        spec = importlib.util.spec_from_file_location("guardlib", Path(__file__).resolve().parent.parent / "crewhub/roles/common/hooks/lib/guardlib.py")
+        out = t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/monitor/web/**", "reason": "sửa giao diện"})
+        self.assertIn("đề xuất #1", out)
+        self.assertEqual(t.grant_list(), [])  # chưa duyệt thì chưa có quyền
+        t.members["frontend"].deliver = lambda *a: None
+        self.assertIn("hỏi người dùng", t.tool("leader", "approve_access", {"id": 1}))
+        t.hub.post("leader", "human", "Anh cho frontend ghi crewhub/web nhé?", "report")
+        self.assertIn("hỏi người dùng", t.tool("leader", "approve_access", {"id": 1}))  # chưa được trả lời
+        self.assertIn("chỉ leader", t.tool("backend", "approve_access", {"id": 1}))
+        t.hub.post("human", "leader", "ok đồng ý", "human")
+        self.assertIn("đồng ý", t.tool("leader", "approve_access", {"id": 1}))
+        self.assertEqual(t.grant_list()[0]["glob"], "monitor/web/**")
+        spec = importlib.util.spec_from_file_location("guardlib", Path(__file__).resolve().parent.parent / ".claude/hooks/guardlib.py")
         g = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(g)
         os.environ.update(CREW_GRANTS_FILE=str(t.grants_path), CREW_ROLE="frontend")
         try:
-            self.assertIn("crewhub/web/**", g.apply_grants({"role": "frontend", "write": ["frontend/**"]})["write"])
+            self.assertIn("monitor/web/**", g.apply_grants({"role": "frontend", "write": ["frontend/**"]})["write"])
             os.environ["CREW_ROLE"] = "qa"
             self.assertEqual(g.apply_grants({"role": "qa", "write": ["tests/**"]})["write"], ["tests/**"])
         finally:
             os.environ.pop("CREW_GRANTS_FILE"), os.environ.pop("CREW_ROLE")
-        self.assertIn("đã gỡ", t.tool("coordinator", "revoke_access", {"role": "frontend", "path": "crewhub/web/**"}))
+        self.assertIn("đã gỡ", t.tool("coordinator", "revoke_access", {"role": "frontend", "path": "monitor/web/**"}))
         self.assertEqual(t.grant_list(), [])
         t.stop()
+
+    def test_leader_cannot_approve_without_asking_but_human_can_and_deny_works(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        for m in t.members.values():
+            m.deliver = lambda *a: None
+        wt = t.members["frontend"].cwd
+        t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/a/**", "reason": "r"})
+        t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/b/**", "reason": "r"})
+        self.assertIn("đang chờ", t.tool("coordinator", "grant_access", {"role": "frontend", "path": f"{wt}/b/**", "reason": "r"}))
+        self.assertIn("chưa được duyệt", t.tool("leader", "approve_access", {"id": 1}))
+        self.assertIn("từ chối", t.tool("leader", "deny_access", {"id": 1, "reason": "không cần"}))
+        self.assertEqual(t.grant_list(), [])
+        self.assertIn("đồng ý", t.decide(2, True, "human"))
+        self.assertEqual([g["glob"] for g in t.grant_list()], ["b/**"])
+        self.assertIn("đã", t.tool("leader", "approve_access", {"id": 2}))
+        t.stop()
+
+    def test_team_memory_survives_runs_and_reaches_leader_prompt(self):
+        from monitor import memory, prompts
+        proj = repo()
+        t = Team(proj, "dev", "http://127.0.0.1:1", claude_bin="true")
+        t.members["leader"].deliver = lambda *a: None
+        t.say("làm trang đăng nhập")
+        t.tool("leader", "send_message", {"to": "human", "text": "Xong trang đăng nhập"})
+        self.assertIn("chỉ leader", t.tool("backend", "remember", {"text": "x"}))
+        self.assertIn("đã ghi", t.tool("leader", "remember", {"text": "còn thiếu quên mật khẩu"}))
+        t.stop()
+        text = memory.read(proj)
+        for part in ("làm trang đăng nhập", "Xong trang đăng nhập", "quên mật khẩu"):
+            self.assertIn(part, text)
+        t2 = Team(proj, "dev", "http://127.0.0.1:1", claude_bin="true")
+        self.assertIn("quên mật khẩu", prompts.build("leader", "Leader", "b", "r", [], "vi", "", memory.read(proj)))
+        self.assertIn("Bộ nhớ của đội đang trống", prompts.build("leader", "Leader", "b", "r", [], "vi", "", ""))
+        t2.stop()
 
     def test_scope_block_is_forwarded_to_coordinator_once(self):
         t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
@@ -127,7 +171,7 @@ class TeamFlow(unittest.TestCase):
 
     def test_shared_hooks_fit_the_hub_workflow(self):
         import importlib.util, os
-        spec = importlib.util.spec_from_file_location("guardlib2", Path(__file__).resolve().parent.parent / "crewhub/roles/common/hooks/lib/guardlib.py")
+        spec = importlib.util.spec_from_file_location("guardlib2", Path(__file__).resolve().parent.parent / ".claude/hooks/guardlib.py")
         g = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(g)
         d = repo()
@@ -170,6 +214,31 @@ class TeamFlow(unittest.TestCase):
         self.assertEqual(got[-1][2], "khẩn")
         t.members["backend"].busy = False
         t.stop()
+
+    def test_leader_checks_feasibility_then_coordinator_plans(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        def prompt(role):
+            cmd = t.members[role]._command()
+            return cmd[cmd.index("--append-system-prompt") + 1]
+        lead = prompt("leader")
+        self.assertIn("làm được yêu cầu này không", lead)
+        self.assertIn('"coordinator"', lead)
+        coord = prompt("coordinator")
+        self.assertIn("PHÂN BỔ VIỆC", coord)
+        self.assertIn('send_message(to="leader")', coord)
+        self.assertIn("KHÔNG giao việc cho nhân viên", coord)
+        t.stop()
+
+    def test_restart_flag_stops_the_running_team(self):
+        import json, os, signal, subprocess, sys, time
+        from monitor import __main__ as cli
+        d = repo()
+        (d / ".crewhub").mkdir()
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        (d / ".crewhub" / "server.json").write_text(json.dumps({"pid": p.pid, "url": "http://127.0.0.1:1"}))
+        cli.alive = lambda project: None if p.poll() is not None else "up"
+        cli.stop_running(d)
+        self.assertIsNotNone(p.poll())
 
 
 if __name__ == "__main__":
