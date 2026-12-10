@@ -31,11 +31,25 @@ def _list(value: str) -> list[str]:
     return [x.strip() for x in value.split(",") if x.strip()]
 
 
-def load(role: str) -> dict:
+def _fields(role: str) -> dict:
     head = (AGENTS / f"{role}.md").read_text(encoding="utf-8").removeprefix("---\n").partition("\n---\n")[0]
-    f = {m.group(1): m.group(2) for m in re.finditer(r"^(\w+): (.*)$", head, re.M)}
+    return {m.group(1): m.group(2) for m in re.finditer(r"^(\w+): (.*)$", head, re.M)}
+
+
+def member_skills() -> list[str]:
+    """Skill của mọi thành viên (vai trò không phải subagent của vai khác, trừ leader); leader dùng được tất cả."""
+    fields = {p.stem: _fields(p.stem) for p in sorted(AGENTS.glob("*.md"))}
+    subs = {s for f in fields.values() for s in _list(f.get("subagents", ""))}
+    return list(dict.fromkeys(s for r, f in fields.items() if r != "leader" and r not in subs for s in _list(f.get("skills", ""))))
+
+
+def load(role: str) -> dict:
+    f = _fields(role)
+    skills = _list(f.get("skills", ""))
+    if role == "leader":
+        skills = list(dict.fromkeys(skills + member_skills()))
     return {"name": f.get("name", role), "description": f.get("description", ""),
-            "skills": _list(f.get("skills", "")), "subagents": _list(f.get("subagents", "")),
+            "skills": skills, "subagents": _list(f.get("subagents", "")),
             "scope": json.loads(f.get("scope", "{}")), "permissions": json.loads(f.get("permissions", "{}")),
             "hooks": json.loads(f.get("hooks", "{}"))}
 
@@ -47,8 +61,10 @@ def with_hooks_dir(hooks: dict) -> dict:
 
 
 def merged_hooks(role: str) -> dict:
-    """Hook dùng chung của đội cộng hook riêng của vai trò, đã trỏ đúng .claude/hooks."""
+    """Hook dùng chung của đội cộng hook riêng của vai trò, đã trỏ đúng .claude/hooks. Leader không có hook nào: việc nguy hiểm thì hỏi người dùng."""
     out: dict[str, list] = {}
+    if role == "leader":
+        return out
     for src in (common_hooks(), load(role)["hooks"]):
         for event, items in with_hooks_dir(src).items():
             out.setdefault(event, []).extend(items)
