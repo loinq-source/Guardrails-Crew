@@ -298,7 +298,7 @@ function apply(s,e){
   if(e.type==="team"){s.team=e.name;s.dept=e.dept}
   else if(e.type==="status"){const m=s.members[e.role]||(s.members[e.role]={role:e.role,tasks:0,msgs:0});if(!s.order.includes(e.role))s.order.push(e.role);Object.assign(m,{status:e.status,activity:e.activity,model:e.model||"",name:e.name,title:e.title})}
   else if(e.type==="queue"){s.queued=e.count}
-  else if(e.type==="message"){s.msgs.push(e);for(const r of[e.frm,e.to]){const m=s.members[r];if(m)m.msgs++}if(e.kind==="task"&&s.members[e.to])s.members[e.to].tasks++}
+  else if(e.type==="message"){s.msgs.push(e);for(const r of[e.frm,e.to]){const m=s.members[r];if(m)m.msgs++}if((e.kind==="task"||e.kind==="human")&&s.members[e.to])s.members[e.to].tasks++;if(e.kind==="task"&&e.frm==="leader"&&s.members.leader)s.members.leader.tasks++}
   else if(e.type==="config"){s.config={configured:!!e.configured,lang:e.lang,manager:e.manager||""}}
   else if(e.type==="trace"){(s.trace[e.role]||(s.trace[e.role]=[])).push(e)}
   else if(e.type==="session"){s.sessions[e.role]={session:e.session,cwd:e.cwd}}

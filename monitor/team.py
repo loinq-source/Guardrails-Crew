@@ -46,7 +46,8 @@ class Team:
         self.hub = Hub(dept, staff_of(dept), self.state / "events.jsonl")
         self.members: dict[str, Member] = {}
         for role in self.hub.members:
-            m = Member(self.hub, role, self.project, self.run, self.state, url, self.token, model,
+            m = Member(self.hub, role, self.project, self.run, self.state, url, self.token,
+                       model or (self.COORD_MODEL if role == self.COORD else None),
                        self.LEADER_MODE if role == LEADER else mode, claude_bin, isolate)
             self.members[role] = m
             self.hub.sink[role] = m.deliver
@@ -56,6 +57,7 @@ class Team:
         self.grants_path = self.state / "grants.json"
         self._seen_blocks: set[tuple[str, str]] = set()
         self.hub.block_sink = self._on_block
+        self.held: dict[str, list[tuple[str, str, str]]] = {}  # việc leader giao đang chờ coordinator chọn model
         self.requests: dict[int, dict] = {}  # đề xuất cấp quyền ghi chờ duyệt
         self.open_task: str | None = None  # yêu cầu đang làm: chỉ đóng khi leader gọi finish_task
         self.awaiting = False  # leader đang chờ người dùng trả lời
@@ -194,7 +196,11 @@ class Team:
                         if not res.startswith("đã"):
                             return res
                         note = f" ({res})"
-                self.hub.post(role, to, text, kind)
+                held = role == LEADER and kind == "task" and not note and self._route_model(to, text)
+                self.hub.post(role, to, text, kind, hold=held)
+                if held:
+                    self.held.setdefault(to, []).append((role, kind, text))
+                    threading.Timer(self.HOLD_SECS, self._release_held, (to,)).start()
                 if role == LEADER and to != HUMAN and kind == "task":
                     note += "\n" + self.workload()
                 if role == LEADER and to == HUMAN:
@@ -240,9 +246,12 @@ class Team:
                 return "\n".join(f"{r}: {m['status']} {m['activity']} | việc đã giao {m['tasks']} | model {m.get('model') or 'mặc định'}".strip()
                                   for r, m in self.hub.members.items())
             if tool == "set_model":
-                if role != LEADER:
-                    return "chỉ leader được chọn model cho thành viên"
-                return self.set_model(str(args.get("role", "")).strip(), str(args.get("model", "")).strip())
+                if role not in (LEADER, self.COORD):
+                    return "chỉ leader và coordinator được chọn model cho thành viên"
+                target = str(args.get("role", "")).strip()
+                res = self.set_model(target, str(args.get("model", "")).strip())
+                self._release_held(target)  # việc đang chờ chọn model được giao ngay
+                return res
             if tool == "merge_member":
                 if role != LEADER:
                     return "chỉ leader được gộp"
@@ -329,6 +338,29 @@ class Team:
         return msg
 
     MODELS = ("haiku", "sonnet", "opus")
+    COORD_MODEL = "sonnet"  # coordinator chỉ cần đọc, cân nhắc ngắn; không dùng model cao nhất
+    HOLD_SECS = 25.0  # chờ coordinator chọn model tối đa chừng này rồi giao việc luôn
+
+    def _route_model(self, to: str, text: str) -> bool:
+        """Việc leader giao mà chưa chọn model: nhờ coordinator chọn trước khi người nhận bắt đầu, để việc nhẹ không dùng model đắt.
+        Trả True nếu việc được giữ lại chờ chọn (coordinator đang rảnh)."""
+        coord = self.members.get(self.COORD)
+        if not coord or to in (self.COORD, LEADER) or to not in self.members or coord.busy or coord.pending:
+            return False
+        coord.deliver("hệ thống", "chat", (
+            f"[Chọn model] Leader sắp giao việc cho {to} (model hiện tại: {self.members[to].model or 'mặc định'}): «{text[:600]}». "
+            f"Gọi NGAY set_model(role='{to}', model=...) một lần rồi dừng, không nhắn ai: haiku cho việc nhẹ (đọc file, tìm kiếm, liệt kê, "
+            "chạy lệnh kiểm tra, sửa nhỏ có sẵn cách làm); sonnet cho việc thường (viết/sửa code, test, tài liệu); opus chỉ cho việc khó "
+            "(thiết kế, lỗi chưa rõ nguyên nhân, bảo mật, di chuyển dữ liệu). Việc đang chờ bạn chọn, tối đa vài giây."))
+        return True
+
+    def _release_held(self, to: str) -> None:
+        with self._qlock:
+            items = self.held.pop(to, [])
+        sink = self.hub.sink.get(to)
+        for frm, kind, text in items:
+            if sink:
+                sink(frm, kind, text)
 
     def set_model(self, target: str, model: str) -> str:
         """Leader chọn model cho một thành viên theo cỡ việc: việc nhỏ dùng model rẻ để khỏi tốn token. '' hoặc 'default' = mặc định của tài khoản."""

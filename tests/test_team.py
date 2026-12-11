@@ -374,3 +374,29 @@ class PreemptHuman(unittest.TestCase):
         m.proc.stdin = io.StringIO()
         m.deliver("dev", "report", "xong")  # tin của đồng đội không ngắt lượt
         self.assertEqual(m.proc.stdin.getvalue(), "")
+
+
+class ModelRouting(unittest.TestCase):
+    def test_task_waits_for_coordinator_model_then_is_delivered(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        t.HOLD_SECS = 60
+        coord, got = [], []
+        t.members["coordinator"].deliver = lambda frm, kind, text, **kw: coord.append(text)
+        dev = next(r for r in t.members if r not in ("leader", "coordinator"))
+        t.hub.sink[dev] = lambda frm, kind, text: got.append(text)
+        t.tool("leader", "send_message", {"to": dev, "text": "đọc file README"})
+        self.assertTrue(coord and "[Chọn model]" in coord[0])
+        self.assertEqual(got, [])  # chưa giao: chờ coordinator chọn model
+        self.assertIn("đã đặt model haiku", t.tool("coordinator", "set_model", {"role": dev, "model": "haiku"}))
+        self.assertEqual(got, ["đọc file README"])
+        self.assertEqual(t.members[dev].model, "haiku")
+        self.assertIn("chỉ leader và coordinator", t.tool(dev, "set_model", {"role": dev, "model": "opus"}))
+
+    def test_leader_chosen_model_skips_routing(self):
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
+        coord, got = [], []
+        t.members["coordinator"].deliver = lambda frm, kind, text, **kw: coord.append(text)
+        dev = next(r for r in t.members if r not in ("leader", "coordinator"))
+        t.hub.sink[dev] = lambda frm, kind, text: got.append(text)
+        t.tool("leader", "send_message", {"to": dev, "text": "làm gì đó", "model": "sonnet"})
+        self.assertEqual((coord, got), ([], ["làm gì đó"]))

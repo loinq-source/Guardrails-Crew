@@ -90,7 +90,7 @@ class Hub:
             return "chỉ leader được nói với người dùng; hãy dùng report để báo cáo cho leader"
         return None
 
-    def post(self, frm: str, to: str, text: str, kind: str = "chat") -> dict:
+    def post(self, frm: str, to: str, text: str, kind: str = "chat", hold: bool = False) -> dict:
         """kind: task (giao việc), report (báo cáo xong), chat (trao đổi), human (người dùng ra lệnh)."""
         err = self.allowed(frm, to)
         if err:
@@ -102,7 +102,7 @@ class Hub:
                 self.members[to]["tasks"] += 1
         ev = self.emit("message", frm=frm, to=to, kind=kind, text=text)
         sink = self.sink.get(to)
-        if sink:
+        if sink and not hold:  # hold: tin đã ghi vào cuộc trò chuyện nhưng chưa giao cho người nhận
             sink(frm, kind, text)
         return ev
 
