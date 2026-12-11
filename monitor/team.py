@@ -130,6 +130,8 @@ class Team:
              "(quyền nguy hiểm, thiếu thông tin) thì hỏi bằng send_message(to=human, needs_reply=true). Khi đã đạt: gọi finish_task kèm bằng chứng.")
 
     def _on_status(self, role: str, status: str) -> None:
+        if role != LEADER and status not in ("idle", "done", "offline"):
+            self.nudges = 0  # đội đang tiến triển: chỉ đếm các lần nhắc liên tiếp mà không ai làm gì thêm
         if status in ("idle", "done", "offline") and (self.queue or self.open_task is not None):
             t = threading.Timer(2.0, self._after_quiet)  # chờ một nhịp rồi kiểm tra lại, tránh lúc giao việc giữa chừng
             t.daemon = True
@@ -143,7 +145,7 @@ class Team:
                     self.members[LEADER].deliver("hệ thống", "chat", self.NUDGE)
                     return
                 self.hub.emit("message", frm="hệ thống", to=HUMAN, kind="report",
-                              text=f"Trưởng nhóm đã dừng sau {self.NUDGE_MAX} lần nhắc mà chưa báo kết quả. Anh xem lại phần việc đang dở rồi cho đội làm tiếp.")
+                              text=f"Trưởng nhóm đã dừng sau {self.NUDGE_MAX} lần nhắc liên tiếp mà đội không tiến triển thêm và chưa báo kết quả. Anh xem lại phần việc đang dở rồi cho đội làm tiếp.")
                 memory.append(self.project, "dừng dở", self.open_task or "", self.run)
                 self.open_task = None
         self._release_next()
