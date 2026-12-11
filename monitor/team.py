@@ -119,13 +119,13 @@ class Team:
                 self.members[LEADER].deliver("hệ thống", "chat", (
                     f"Người dùng vừa gửi yêu cầu mới: «{text[:300]}». Đội còn việc cũ chưa xong. KHÔNG bắt đầu yêu cầu mới và KHÔNG giao việc mới. "
                     "Nhắn người dùng (send_message to=human) đúng một câu xác nhận đã ghi nhận và sẽ làm ngay sau khi xong việc hiện tại, "
-                    "rồi tiếp tục hoàn tất việc cũ. Hệ thống sẽ tự chuyển yêu cầu mới cho bạn khi cả đội xong việc cũ."))
+                    "rồi tiếp tục hoàn tất việc cũ. Hệ thống sẽ tự chuyển yêu cầu mới cho bạn khi cả đội xong việc cũ."), preempt=True)
                 return
             if self.open_task is not None and self.awaiting:  # người dùng đang trả lời câu hỏi của leader, không phải yêu cầu mới
                 self.awaiting = False
             else:
                 self.open_task, self.awaiting, self.nudges = text, False, 0
-        self.hub.post(HUMAN, LEADER, text, "human")
+        self.hub.post(HUMAN, LEADER, text, "human")  # hub.post giao cho leader; leader đang bận thì bị ngắt lượt (preempt)
 
     NUDGE_MAX = 6
     NUDGE = ("[Hệ thống] Đội đang rảnh nhưng bạn CHƯA báo kết quả cho người dùng, nên việc chưa được coi là xong. Nếu chưa đạt 100%: tìm nguyên nhân, "

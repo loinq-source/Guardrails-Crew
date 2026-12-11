@@ -290,7 +290,7 @@ class TeamFlow(unittest.TestCase):
         import time
         t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true")
         got = []
-        t.members["leader"].deliver = t.hub.sink["leader"] = lambda frm, kind, text: got.append((frm, kind, text))
+        t.members["leader"].deliver = t.hub.sink["leader"] = lambda frm, kind, text, **kw: got.append((frm, kind, text))
         t.say("việc đầu")  # đội rảnh: đi thẳng
         self.assertEqual(got[-1][:2], ("human", "human"))
         t.members["backend"].busy = True  # đang làm việc cũ
@@ -353,3 +353,24 @@ class TeamFlow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreemptHuman(unittest.TestCase):
+    def test_human_message_interrupts_busy_member(self):
+        import io
+        from monitor.member import Member, RESUME_NOTE
+
+        class Proc:
+            stdin = io.StringIO()
+            def poll(self): return None
+
+        m = Member.__new__(Member)
+        m.lock, m.pending, m.busy, m.reported, m.proc = __import__("threading").RLock(), [], True, False, Proc()
+        m._pump = lambda: None
+        m.deliver("human", "human", "lâu thế e")
+        sent = m.proc.stdin.getvalue()
+        self.assertIn('"subtype": "interrupt"', sent)
+        self.assertEqual(m.pending[-1], RESUME_NOTE)
+        m.proc.stdin = io.StringIO()
+        m.deliver("dev", "report", "xong")  # tin của đồng đội không ngắt lượt
+        self.assertEqual(m.proc.stdin.getvalue(), "")

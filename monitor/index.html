@@ -305,7 +305,7 @@ function apply(s,e){
   else if(e.type==="grant"){
     if(e.action==="request"){(s.access||(s.access={}))[e.id]={id:e.id,role:e.role,glob:e.glob,reason:e.reason,danger:e.danger||""};if(e.danger)s.msgs.push({sys:"⚠ "+tr("accAsk",e.role,e.glob)+" — "+e.danger,bad:1})}
     else{if(s.access)delete s.access[e.id];s.msgs.push({sys:e.action==="grant"?tr("grantOk",e.role,e.glob):e.action==="deny"?tr("accDenied",e.role,e.glob):tr("grantRevoked",e.role,e.glob),bad:e.action==="deny"?1:0})}}
-  else if(e.type==="hook"){s.msgs.push({sys:`${e.role}: hook ${e.hook} ${e.outcome==="blocked"?tr("hookBlocked"):tr("hookErr")} — ${e.detail}`,bad:1})}
+  else if(e.type==="hook"){(s.trace[e.role]||(s.trace[e.role]=[])).push({kind:"result",error:true,text:`hook ${e.hook} ${e.outcome==="blocked"?tr("hookBlocked"):tr("hookErr")} — ${e.detail}`})}
   else if(e.type==="merge"){s.msgs.push({sys:e.ok?tr("mergeOk",e.role):tr("mergeBad",e.role,e.detail),bad:!e.ok})}
 }
 function renderAccess(s){

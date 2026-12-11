@@ -19,6 +19,10 @@ def short(tool: str, inp: dict) -> str:
     return f"{tool} {arg[:60]}".strip()
 
 
+RESUME_NOTE = ("[Hệ thống] Lượt làm việc trước của bạn vừa bị tạm dừng để bạn trả lời người dùng. Trả lời ngay bằng send_message(to=human), "
+               "ngắn gọn; rồi TIẾP TỤC đúng phần việc đang dở, không bắt đầu lại từ đầu và không coi việc là đã xong.")
+
+
 class Member:
     def __init__(self, hub: Hub, role: str, project: Path, run: str, state: Path, url: str, token: str,
                  model: str | None, permission_mode: str, claude_bin: str = "claude", isolate: bool = True):
@@ -95,13 +99,29 @@ class Member:
                                      text=True, bufsize=1)
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
 
-    def deliver(self, frm: str, kind: str, text: str) -> None:
-        """Hub gọi khi có tin gửi tới người này. Tin được xếp hàng và đưa vào thành một lượt khi họ rảnh."""
+    def deliver(self, frm: str, kind: str, text: str, preempt: bool = False) -> None:
+        """Hub gọi khi có tin gửi tới người này. Tin được xếp hàng và đưa vào thành một lượt khi họ rảnh.
+        preempt=True (mặc định với tin của người dùng): nếu đang giữa một lượt thì ngắt lượt đó để trả lời ngay, rồi tiếp tục việc dở."""
         label = {"task": "giao việc", "report": "báo cáo", "human": "người dùng", "chat": "trao đổi"}.get(kind, kind)
         with self.lock:
             self.pending.append(f"[Từ {frm} · {label}]\n{text}")
             self.reported = self.reported and kind != "task"
+            if (preempt or kind == "human") and self.busy:
+                self.pending.append(RESUME_NOTE)
+                self._interrupt()
         self._pump()
+
+    def _interrupt(self) -> None:
+        """Dừng lượt đang chạy (tiến trình vẫn sống, phiên giữ nguyên); sự kiện kết quả sẽ giải phóng hàng chờ."""
+        p = self.proc
+        if not p or p.poll() is not None:
+            return
+        req = {"type": "control_request", "request_id": uuid.uuid4().hex, "request": {"subtype": "interrupt"}}
+        try:
+            p.stdin.write(json.dumps(req) + "\n")
+            p.stdin.flush()
+        except OSError:
+            pass
 
     def _pump(self) -> None:
         with self.lock:
