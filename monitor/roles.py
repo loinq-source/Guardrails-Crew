@@ -23,6 +23,20 @@ def common_skills() -> list[str]:
     return list(_team().get("skills", []))
 
 
+def common_permissions() -> dict:
+    return _team().get("permissions", {})
+
+
+def merged_permissions(role: str) -> dict:
+    """Quyền dùng chung của đội (công cụ dev an toàn, chặn lệnh phá huỷ) cộng quyền riêng của vai trò."""
+    out: dict[str, list] = {}
+    for src in (common_permissions(), load(role)["permissions"]):
+        for kind, items in src.items():
+            out.setdefault(kind, [])
+            out[kind].extend(i for i in items if i not in out[kind])
+    return out
+
+
 def common_hooks() -> dict:
     return _team().get("hooks", {})
 

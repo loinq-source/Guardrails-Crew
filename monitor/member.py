@@ -46,7 +46,7 @@ class Member:
     # ------------------------------------------------------------------ cấu hình riêng của vai trò
     def _settings(self) -> Path:
         """Quyền và hook của vai trò (khai báo ở .claude/agents/<vai>.md và .claude/team.settings.json) cộng quyền dùng công cụ MCP của đội."""
-        base = {"permissions": roles.load(self.role)["permissions"], "hooks": roles.merged_hooks(self.role)}
+        base = {"permissions": roles.merged_permissions(self.role), "hooks": roles.merged_hooks(self.role)}
         perm = base.setdefault("permissions", {})
         perm.setdefault("allow", []).append("mcp__crew__*")
         guard = f"PYTHONPATH={shlex.quote(str(Path(__file__).resolve().parent.parent))} {shlex.quote(sys.executable)} -m monitor.guard " \
