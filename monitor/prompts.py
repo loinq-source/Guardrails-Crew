@@ -81,17 +81,31 @@ approve_access(id); không đồng ý thì deny_access(id, reason). Hệ thống
 Gộp nhiều đề xuất nguy hiểm vào một câu hỏi cho đỡ làm phiền. list_requests xem các đề xuất đang chờ."""
 
 
+DIRECT = [
+    ("Mỗi người có worktree riêng (thư mục hiện tại của bạn, nhánh {branch}); không sửa thư mục của người khác.",
+     "Cả đội làm chung trực tiếp trong thư mục dự án (thư mục hiện tại của bạn), không có nhánh hay worktree riêng: chỉ sửa file thuộc việc của mình, đừng ghi đè việc của người khác."),
+    ("Hệ thống tự commit\n   thay đổi trong worktree của bạn và gửi báo cáo cho leader. Không tự commit hay push.",
+     "Hệ thống gửi báo cáo cho leader.\n   Không tự commit hay push."),
+    ("gọi merge_member(role) để gộp nhánh của người đó vào nhánh của bạn.", "ghi nhận; không cần gộp vì mọi người làm thẳng trong thư mục dự án."),
+    ("(nhánh {branch} chứa mọi\n   thay đổi)", "(mọi thay đổi nằm ngay trong\n   thư mục dự án)"),
+]
+
+
 def build(role: str, title: str, branch: str, roster: str, others: list[str] | None = None,
-          lang: str = "vi", manager: str = "", memory: str = "") -> str:
-    base = COMMON.format(title=title, role=role, branch=branch, roster=roster)
+          lang: str = "vi", manager: str = "", memory: str = "", direct: bool = False) -> str:
+    common, staff, leader = COMMON, STAFF, LEADER
+    if direct:
+        for old, new in DIRECT:
+            common, staff, leader = (t.replace(old, new) for t in (common, staff, leader))
+    base = common.format(title=title, role=role, branch=branch, roster=roster)
     if role in PERSONAS:
         base += "\n\n" + style_for(role, others or [], lang, manager)
     if role == "leader":
-        out = base + LEADER.format(branch=branch)
+        out = base + leader.format(branch=branch)
         if memory:
             out += ("\n\nBỘ NHỚ CỦA ĐỘI (các lần làm việc trước với dự án này, cũ ở trên, mới ở dưới). Khi người dùng bảo \"tiếp tục\" hoặc hỏi lần trước làm gì, "
                     "dựa vào đây. Sau mỗi quyết định hoặc việc quan trọng, ghi thêm bằng remember(text); còn việc dở thì ghi rõ.\n" + memory)
         else:
             out += "\n\nBộ nhớ của đội đang trống. Sau mỗi quyết định hoặc việc quan trọng, ghi lại bằng remember(text) để lần sau còn nhớ."
         return out
-    return base + (COORDINATOR if role == "coordinator" else STAFF)
+    return base + (COORDINATOR if role == "coordinator" else staff)

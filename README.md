@@ -11,7 +11,7 @@ Phòng ban: `dev` (backend, frontend, mobile, qa, devops, security, dba), `produ
 `support` (doc, cs). Mỗi phòng có thêm một leader.
 
 ## Luồng việc
-Người dùng nhập yêu cầu → leader chia việc (`send_message`) → nhân viên làm trong worktree của mình → `report`
+Người dùng nhập yêu cầu → leader chia việc (`send_message`) → nhân viên làm thẳng trong thư mục dự án (hoặc worktree riêng nếu chạy `--worktree`) → `report`
 (hệ thống tự commit) → leader đánh giá, `merge_member` gộp nhánh → leader báo lại người dùng. Nhân viên có thể nhắn
 nhau trực tiếp. Mọi tin đi qua hub nên giao diện hiển thị trực tiếp và tua lại được.
 

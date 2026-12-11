@@ -20,12 +20,16 @@ def staff_of(dept: str) -> list[str]:
 
 class Team:
     def __init__(self, project: Path, dept: str, url: str, model: str | None = None, mode: str = "acceptEdits",
-                 claude_bin: str = "claude"):
+                 claude_bin: str = "claude", isolate: bool = True):
         if dept not in DEPTS:
             raise ValueError(f"không có phòng ban '{dept}'. Có: {', '.join(DEPTS)}")
         self.project, self.dept = project.resolve(), dept
-        worktree.check_repo(self.project)
-        worktree.ensure_ignored(self.project)
+        if not self.project.is_dir():
+            raise ValueError(f"không có thư mục dự án: {self.project}")
+        self.isolate = isolate
+        if isolate:
+            worktree.check_repo(self.project)
+            worktree.ensure_ignored(self.project)
         memory.ensure(self.project)
         base, n = time.strftime("%Y%m%d-%H%M%S"), 0
         while True:  # hai đội dựng trong cùng một giây vẫn có lần chạy riêng
@@ -40,7 +44,7 @@ class Team:
         self.hub = Hub(dept, staff_of(dept), self.state / "events.jsonl")
         self.members: dict[str, Member] = {}
         for role in self.hub.members:
-            m = Member(self.hub, role, self.project, self.run, self.state, url, self.token, model, mode, claude_bin)
+            m = Member(self.hub, role, self.project, self.run, self.state, url, self.token, model, mode, claude_bin, isolate)
             self.members[role] = m
             self.hub.sink[role] = m.deliver
             self.hub.set_status(role, "idle")
@@ -206,11 +210,13 @@ class Team:
                 if role == LEADER:
                     return "leader dùng send_message(to='human')"
                 text = str(args.get("text", "")).strip()
-                sha = worktree.commit_all(self.members[role].cwd, role, f"{role}: {text.splitlines()[0][:70] if text else 'cập nhật'}")
-                files = worktree.changed_files(self.members[role].cwd, self.members[role].base)
                 self.members[role].reported = True
-                tail = f"\n\nNhánh {self.members[role].branch}" + (f", commit {sha}" if sha else ", không có thay đổi mới")
-                tail += f"; file đổi: {', '.join(files[:20]) or 'không'}"
+                tail = ""
+                if self.isolate:
+                    sha = worktree.commit_all(self.members[role].cwd, role, f"{role}: {text.splitlines()[0][:70] if text else 'cập nhật'}")
+                    files = worktree.changed_files(self.members[role].cwd, self.members[role].base)
+                    tail = f"\n\nNhánh {self.members[role].branch}" + (f", commit {sha}" if sha else ", không có thay đổi mới")
+                    tail += f"; file đổi: {', '.join(files[:20]) or 'không'}"
                 self.hub.post(role, LEADER, text + tail, "report")
                 return "đã gửi báo cáo cho leader"
             if tool in ("approve_access", "deny_access", "list_requests"):
@@ -238,6 +244,8 @@ class Team:
                 target = str(args.get("role", "")).strip()
                 if target not in self.members or target == LEADER:
                     return f"không có nhân viên '{target}'"
+                if not self.isolate:
+                    return f"không cần gộp: {target} làm thẳng trong thư mục dự án"
                 ok, out = worktree.merge(self.members[LEADER].cwd, self.members[target].branch, f"Gộp {target} vào leader")
                 self.hub.emit("merge", role=target, ok=ok, detail=out[:400])
                 return f"đã gộp {target}" if ok else f"xung đột, đã huỷ gộp: {out[:600]}"

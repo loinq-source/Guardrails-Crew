@@ -21,13 +21,17 @@ def short(tool: str, inp: dict) -> str:
 
 class Member:
     def __init__(self, hub: Hub, role: str, project: Path, run: str, state: Path, url: str, token: str,
-                 model: str | None, permission_mode: str, claude_bin: str = "claude"):
+                 model: str | None, permission_mode: str, claude_bin: str = "claude", isolate: bool = True):
         self.hub, self.role, self.project, self.run, self.state = hub, role, project, run, state
         self.url, self.token, self.model, self.mode, self.claude_bin = url, token, model, permission_mode, claude_bin
         self.session = str(uuid.uuid4())
         self.proc: subprocess.Popen | None = None
-        self.cwd, self.branch = worktree.ensure_worktree(project, run, role)
-        self.base = worktree.git(project, "rev-parse", "HEAD").stdout.strip()
+        self.isolate = isolate
+        if isolate:
+            self.cwd, self.branch = worktree.ensure_worktree(project, run, role)
+            self.base = worktree.git(project, "rev-parse", "HEAD").stdout.strip()
+        else:  # làm thẳng trong thư mục dự án đã chọn
+            self.cwd, self.branch, self.base = project, "", ""
         hub.members[role]["branch"] = self.branch
         hub.members[role]["model"] = model or ""
         self.model_dirty = False  # đổi model: lần giao việc kế tiếp khởi động lại tiến trình, nối tiếp phiên cũ
@@ -66,7 +70,7 @@ class Member:
     def _command(self) -> list[str]:
         prompt = prompts.build(self.role, self.hub.members[self.role]["title"], self.branch, self.hub.team_roster(), list(self.hub.members),
                                self.hub.config["lang"], self.hub.config["manager"],
-                               memory.read(self.project) if self.role == LEADER else "")
+                               memory.read(self.project) if self.role == LEADER else "", direct=not self.isolate)
         cmd = [self.claude_bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--include-hook-events", "--setting-sources", "project", "--settings", str(self._settings()),
                "--mcp-config", str(self._mcp_config()), "--strict-mcp-config", "--permission-mode", self.mode,
