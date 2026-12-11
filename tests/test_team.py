@@ -1,4 +1,5 @@
-import json, subprocess, tempfile, unittest
+import json
+import os, subprocess, tempfile, unittest
 from pathlib import Path
 
 from monitor.chat import Hub
@@ -229,6 +230,27 @@ class TeamFlow(unittest.TestCase):
         t.hub.blocked("frontend", "PreToolUse:Bash", "đường dẫn nằm ngoài project: ../x")
         self.assertEqual(len(got), 1)
         self.assertEqual(got[0][0], "frontend")
+        t.stop()
+
+    def test_leader_bypasses_permissions_but_cannot_read_secrets(self):
+        import subprocess, sys
+        t = Team(repo(), "dev", "http://127.0.0.1:1", claude_bin="true", isolate=False)
+        lead, other = t.members["leader"]._command(), t.members["backend"]._command()
+        self.assertEqual(lead[lead.index("--permission-mode") + 1], "bypassPermissions")
+        self.assertEqual(other[other.index("--permission-mode") + 1], "acceptEdits")
+        cfg = json.loads(t.members["leader"]._settings().read_text())
+        cmds = [h["command"] for m in cfg["hooks"]["PreToolUse"] for h in m["hooks"]]
+        self.assertTrue(any("sensitive_read_block.py" in c for c in cmds))
+        self.assertFalse(any("scope_guard.py" in c for c in cmds))
+        self.assertIn("Read(**/.env)", cfg["permissions"]["deny"])
+        hook = Path(__file__).resolve().parent.parent / ".claude/hooks/sensitive_read_block.py"
+        def run(tool, inp):
+            ev = json.dumps({"tool_name": tool, "tool_input": inp, "cwd": str(t.project), "session_id": "s"})
+            return subprocess.run([sys.executable, str(hook)], input=ev, text=True, capture_output=True,
+                                  env={**os.environ, "CLAUDE_PROJECT_DIR": str(t.project), "GUARDRAILS_STATE_DIR": str(t.state / "g")}).returncode
+        self.assertEqual(run("Bash", {"command": "cat .env"}), 2)
+        self.assertEqual(run("Read", {"file_path": str(t.project / ".env")}), 2)
+        self.assertEqual(run("Bash", {"command": "ls -la"}), 0)
         t.stop()
 
     def test_rm_only_temp_test_files_without_approval(self):

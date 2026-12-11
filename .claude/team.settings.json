@@ -61,7 +61,26 @@
       "Bash(git log:*)",
       "Bash(git show:*)",
       "Bash(gh api:*)",
-      "Bash(rm:*)"
+      "Bash(rm:*)",
+      "Bash(command -v:*)",
+      "Bash(export:*)",
+      "Bash(env:*)",
+      "Bash(cd:*)",
+      "Bash(sleep:*)",
+      "Bash(ps:*)",
+      "Bash(lsof:*)",
+      "Bash(timeout:*)",
+      "Bash(time:*)",
+      "Bash(printf:*)",
+      "Bash(basename:*)",
+      "Bash(dirname:*)",
+      "Bash(tr:*)",
+      "Bash(cut:*)",
+      "Bash(stat:*)",
+      "Bash(file:*)",
+      "Bash(du:*)",
+      "Bash(tree:*)",
+      "Bash(jq:*)"
     ],
     "deny": [
       "Bash(rm -r:*)",
@@ -72,7 +91,8 @@
       "Bash(git push -f:*)",
       "Bash(git clean:*)",
       "Bash(npm publish:*)",
-      "Bash(gh pr merge:*)"
+      "Bash(gh pr merge:*)",
+      "Bash(git push:*)"
     ]
   },
   "hooks": {

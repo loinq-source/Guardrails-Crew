@@ -144,7 +144,8 @@ def _bump_blocks(reason: str) -> None:
         _blocks_file().write_text(json.dumps(data))
     except OSError:
         return
-    if is_auto() and data["consecutive"] >= max_blocks():
+    # Trong Crew Hub bị chặn nhiều lần chỉ báo lỗi, không dừng hẳn: dừng hẳn làm thành viên đứng im đến hết lần chạy.
+    if is_auto() and not os.environ.get("CREW_HUB") and data["consecutive"] >= max_blocks():
         halt(f"bị chặn liên tiếp {data['consecutive']} lần; lần cuối: {reason}")
 
 

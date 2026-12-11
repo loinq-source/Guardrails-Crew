@@ -19,6 +19,8 @@ def staff_of(dept: str) -> list[str]:
 
 
 class Team:
+    LEADER_MODE = "bypassPermissions"  # leader không bị hỏi duyệt quyền; đã có luật cấm cứng và hook chặn đọc bí mật
+
     def __init__(self, project: Path, dept: str, url: str, model: str | None = None, mode: str = "acceptEdits",
                  claude_bin: str = "claude", isolate: bool = True):
         if dept not in DEPTS:
@@ -44,7 +46,8 @@ class Team:
         self.hub = Hub(dept, staff_of(dept), self.state / "events.jsonl")
         self.members: dict[str, Member] = {}
         for role in self.hub.members:
-            m = Member(self.hub, role, self.project, self.run, self.state, url, self.token, model, mode, claude_bin, isolate)
+            m = Member(self.hub, role, self.project, self.run, self.state, url, self.token, model,
+                       self.LEADER_MODE if role == LEADER else mode, claude_bin, isolate)
             self.members[role] = m
             self.hub.sink[role] = m.deliver
             self.hub.set_status(role, "idle")

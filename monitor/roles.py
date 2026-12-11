@@ -75,10 +75,10 @@ def with_hooks_dir(hooks: dict) -> dict:
 
 
 def merged_hooks(role: str) -> dict:
-    """Hook dùng chung của đội cộng hook riêng của vai trò, đã trỏ đúng .claude/hooks. Leader không có hook nào: việc nguy hiểm thì hỏi người dùng."""
+    """Hook dùng chung của đội cộng hook riêng của vai trò, đã trỏ đúng .claude/hooks. Leader chạy ở chế độ vượt quyền nên chỉ có hook chặn đọc bí mật; việc nguy hiểm khác thì hỏi người dùng."""
     out: dict[str, list] = {}
-    if role == "leader":
-        return out
+    if role == "leader":  # leader không dùng hook chung; chỉ có hook chặn đọc bí mật khai báo riêng trong leader.md
+        return {e: list(i) for e, i in with_hooks_dir(load(role)["hooks"]).items()}
     for src in (common_hooks(), load(role)["hooks"]):
         for event, items in with_hooks_dir(src).items():
             out.setdefault(event, []).extend(items)
