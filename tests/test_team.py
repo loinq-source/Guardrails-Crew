@@ -400,3 +400,18 @@ class ModelRouting(unittest.TestCase):
         t.hub.sink[dev] = lambda frm, kind, text: got.append(text)
         t.tool("leader", "send_message", {"to": dev, "text": "làm gì đó", "model": "sonnet"})
         self.assertEqual((coord, got), ([], ["làm gì đó"]))
+
+
+class SessionResume(unittest.TestCase):
+    def test_resume_only_when_session_was_saved(self):
+        from monitor.member import Member
+        m = Member.__new__(Member)
+        m.session, m.has_session = "no-such-session-id", True
+        m._start = Member._start.__get__(m)
+        # chưa có file phiên: không được dùng --resume
+        self.assertFalse(m._session_saved())
+        try:
+            m._start()
+        except Exception:
+            pass  # không có hub/tiến trình thật; chỉ cần cờ được hạ xuống trước khi khởi động
+        self.assertFalse(m.has_session)

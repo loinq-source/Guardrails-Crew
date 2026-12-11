@@ -40,6 +40,8 @@ class Member:
         hub.members[role]["model"] = model or ""
         self.model_dirty = False  # đổi model: lần giao việc kế tiếp khởi động lại tiến trình, nối tiếp phiên cũ
         self.has_session = False
+        self.inflight = ""  # lượt đã gửi cho tiến trình mà chưa có kết quả: giao lại nếu tiến trình chết giữa chừng
+        self.retries = 0
         hub.emit("session", role=role, session=self.session, cwd=str(self.cwd))
         self.pending: list[str] = []
         self.busy = False
@@ -71,6 +73,11 @@ class Member:
         out.write_text(json.dumps(cfg, indent=2))
         return out
 
+    def _session_saved(self) -> bool:
+        """Phiên chỉ nối tiếp được (--resume) khi claude đã lưu nó; tiến trình vừa khởi động rồi bị dừng thì chưa có gì để nối."""
+        base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+        return any(base.glob(f"*/{self.session}.jsonl"))
+
     def _command(self) -> list[str]:
         prompt = prompts.build(self.role, self.hub.members[self.role]["title"], self.branch, self.hub.team_roster(), list(self.hub.members),
                                self.hub.config["lang"], self.hub.config["manager"],
@@ -87,6 +94,8 @@ class Member:
 
     # ------------------------------------------------------------------ vòng đời
     def _start(self) -> None:
+        if self.has_session and not self._session_saved():
+            self.has_session = False  # dùng lại đúng mã phiên nhưng tạo mới thay vì nối tiếp
         state = self.state / "members" / f"{self.role}-state"
         env = {**os.environ, "CREW_ROLE": self.role, "CREW_WORKTREE": str(self.cwd), "CLAUDE_PROJECT_DIR": str(self.cwd),
                "GUARDRAILS_STATE_DIR": str(state), "GUARDRAILS_AUTO": "1", "CREW_HUB": "1",
@@ -139,6 +148,7 @@ class Member:
             if not self.proc or self.proc.poll() is not None:
                 self._start()
             self.busy = True
+            self.inflight = turn
             self.hub.set_status(self.role, "working", "nhận việc")
             line = json.dumps({"type": "user", "message": {"role": "user", "content": turn}}, ensure_ascii=False)
             try:
@@ -157,10 +167,18 @@ class Member:
             self.has_session = True
             self._handle(ev)
         with self.lock:
+            lost = proc is self.proc and self.busy and self.inflight and self.retries < 2
             if proc is self.proc or self.proc is None:
                 self.busy = False
+            if lost:  # chết khi chưa trả kết quả: giao lại lượt đó cho tiến trình mới
+                self.retries += 1
+                self.pending.insert(0, self.inflight)
+                self.has_session = self.has_session and self._session_saved()
+            self.inflight = ""
         if proc is self.proc:
-            self.hub.set_status(self.role, "offline", "tiến trình đã dừng")
+            self.hub.set_status(self.role, "offline", "tiến trình đã dừng" + (", đang giao lại việc" if lost else ""))
+        if lost:
+            self._pump()
 
     def _handle(self, ev: dict) -> None:
         t = ev.get("type")
@@ -191,6 +209,13 @@ class Member:
             self.cost_seen = cost
             with self.lock:
                 self.busy = False
+                if ev.get("is_error") and "No conversation found" in str(ev.get("result") or ev.get("errors") or "") and self.retries < 2:
+                    self.retries += 1  # nối tiếp phiên không được: làm lại lượt này bằng phiên mới
+                    self.pending.insert(0, self.inflight)
+                    self.has_session = False
+                else:
+                    self.retries = 0
+                self.inflight = ""
             self.hub.set_status(self.role, "done" if self.reported else "idle", "đã nộp báo cáo" if self.reported else "")
             self._pump()
 
