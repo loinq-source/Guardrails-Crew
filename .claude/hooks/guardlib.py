@@ -419,6 +419,16 @@ READONLY_HEADS = {"cat", "grep", "rg", "ls", "head", "tail", "less", "more", "gi
 SYSTEM_PREFIXES = ("/etc", "/root", "/home", "/Users", "/var/log", "/private/etc", "/proc", "/sys", "/mnt", "/Volumes", "/boot")
 
 
+TEMP_TEST_RE = re.compile(
+    r"(^|/)(tmp|temp|\.tmp|scratch|__pycache__|\.pytest_cache|\.ruff_cache|\.mypy_cache|htmlcov|test-results|playwright-report|\.coverage)(/|$)"
+    r"|(^|/)(tmp|temp|scratch)[-_.][^/]*$|\.(tmp|temp)$", re.I)
+
+
+def is_temp_test_file(path: str) -> bool:
+    """File/thư mục test hoặc đầu ra tạm thời: được xoá không cần duyệt."""
+    return bool(TEMP_TEST_RE.search(norm(path)))
+
+
 def split_segments(cmd: str) -> list[str]:
     segs: list[str] = []
     for m in re.finditer(r"\$\(([^()]*)\)|`([^`]*)`|[<>]\(([^()]*)\)", cmd):
@@ -698,6 +708,10 @@ def _segment_problem(seg: str, root: str, cwd: str, depth: int):
 
     # --- phá huỷ
     if head == "rm":
+        loose = [a for a in args if not a.startswith("-") and not is_temp_test_file(a)]
+        if loose:
+            return (f"chỉ được xoá file test tạm thời (tmp/, *.tmp, tmp_*, __pycache__, .pytest_cache...); '{loose[0]}' không phải. "
+                    f"Muốn xoá file khác thì hỏi leader, leader hỏi người dùng", False)
         for a in args:
             if a == "--recursive" or (a.startswith("-") and not a.startswith("--") and re.search(r"[rR]", a)):
                 return ("cấm xoá đệ quy (rm -r)", False)

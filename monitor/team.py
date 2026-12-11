@@ -351,6 +351,7 @@ class Team:
         result = str(args.get("result", "")).strip().lower()
         summary, evidence = str(args.get("summary", "")).strip(), str(args.get("evidence", "")).strip()
         tried, needed = str(args.get("tried", "")).strip(), str(args.get("needed", "")).strip()
+        audit = str(args.get("audit", "")).strip()
         if result not in ("success", "partial") or not summary:
             return "result phải là success hoặc partial và có summary"
         working = [r for r, m in self.members.items() if r != LEADER and (m.busy or m.pending)]
@@ -358,10 +359,14 @@ class Team:
             return f"chưa đóng được: {', '.join(working)} còn đang làm. Chờ họ báo cáo, đánh giá và gộp xong rồi gọi lại."
         if result == "success" and not evidence:
             return "success cần evidence: lệnh/test đã chạy và kết quả, file đã đổi, nhánh. Kiểm tra thật rồi gọi lại."
+        if result == "success" and not audit:
+            return ("success cần audit: ĐỐI CHIẾU NGƯỢC toàn bộ kết quả với yêu cầu/đặc tả dự án (ví dụ PROJECT.md): liệt kê từng mục yêu cầu và nó đã xong ở đâu. "
+                    "Mục nào còn thiếu thì giao làm tiếp, chưa gọi finish_task.")
         if result == "partial" and not (tried and needed):
             return "partial cần tried (đã thử những cách nào) và needed (cần người dùng làm gì). Chưa thử hết cách thì làm tiếp, đừng dừng."
         text = ("✅ Hoàn thành 100%\n" if result == "success" else "⚠️ Chưa xong hết\n") + summary
         text += f"\nBằng chứng: {evidence}" if evidence else ""
+        text += f"\nĐối chiếu với yêu cầu: {audit}" if audit and result == "success" else ""
         text += f"\nĐã thử: {tried}\nCần anh: {needed}" if result == "partial" else ""
         self.hub.post(LEADER, HUMAN, text, "report")
         memory.append(self.project, "kết quả " + result, summary + (f" | còn: {needed}" if needed else ""), self.run)

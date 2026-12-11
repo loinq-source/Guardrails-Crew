@@ -60,7 +60,8 @@
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(git show:*)",
-      "Bash(gh api:*)"
+      "Bash(gh api:*)",
+      "Bash(rm:*)"
     ],
     "deny": [
       "Bash(rm -r:*)",

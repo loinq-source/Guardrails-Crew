@@ -83,7 +83,7 @@ body.chat-closed #chat{display:none}
 #chat.sess #sess{display:flex}#chat.sess #msgs,#chat.sess #f{display:none}
 .sbar{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}
 .sbar .chip{cursor:pointer;border:0;padding:3px 10px;font-size:12px}.sbar .chip.on{background:var(--acc);color:#fff}
-#log{flex:1;overflow:auto;margin:0;padding:12px 14px;background:#0f1222;color:#d9def5;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+#log{flex:1;overflow-x:hidden;overflow-y:auto;margin:0;padding:12px 14px;background:#0f1222;color:#d9def5;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
 #log .l{margin:0 0 7px}#log .tool{color:#8fb4ff}#log .tool b{color:#b4c8ff}#log .think{color:#8a90ad;font-style:italic}
 #log .res{color:#9fb0a6;padding-left:12px;border-left:2px solid #2c3354}#log .res.err{color:#ff8e93;border-color:#ff6b70}
 #log .txt{color:#f0f2ff}#log .cur{display:inline-block;width:7px;height:13px;background:#8fb4ff;vertical-align:-2px;animation:blink2 1s steps(2) infinite}
@@ -94,7 +94,13 @@ body.chat-closed #chat{display:none}
 #chat{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 #chat h3{margin:0;padding:14px 16px;font-size:14px;font-weight:650;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
 #chat h3 .mut{font-weight:500;font-size:12px;color:var(--mut)}
-#msgs{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+#msgs{flex:1;overflow-x:hidden;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+#msgs>*,#msgs .col,#msgs .bub{min-width:0;max-width:100%}#msgs .bub{overflow-wrap:anywhere}
+#msgs,#log,#map{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#msgs::-webkit-scrollbar,#log::-webkit-scrollbar,#map::-webkit-scrollbar{width:8px;height:0}
+#msgs::-webkit-scrollbar-track,#log::-webkit-scrollbar-track,#map::-webkit-scrollbar-track{background:transparent}
+#msgs::-webkit-scrollbar-thumb,#log::-webkit-scrollbar-thumb,#map::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+#msgs::-webkit-scrollbar-thumb:hover,#log::-webkit-scrollbar-thumb:hover,#map::-webkit-scrollbar-thumb:hover{background:var(--mut);background-clip:content-box;border:2px solid transparent}
 .empty{margin:auto;text-align:center;color:var(--mut);padding:20px}.empty .big{font-size:34px}
 .msg{display:flex;gap:9px;align-items:flex-end}
 .msg.fresh{animation:in .25s ease-out}
@@ -330,7 +336,7 @@ function render(){
   if(stage._h!==html+svg){stage._h=html+svg;stage.querySelectorAll(".node").forEach(e=>e.remove());stage.insertAdjacentHTML("beforeend",html);$("lines").innerHTML=svg}}
 
   if(s.team){$("team").hidden=false;$("team").textContent=I18N[UI]["dept_"+s.dept]||s.team}
-  const box=$("msgs"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-60;
+  const box=$("msgs"),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-60,prevCount=chatItems.length;
   const qs=s.msgs.filter(x=>x.queued),waiting=new Set(s.queued?qs.slice(-s.queued):[]);
   renderAccess(s);
   $("queueBar").hidden=!s.queued;$("queueText").textContent=tr("qBar",s.queued);
@@ -351,7 +357,8 @@ function render(){
   syncWelcome(live?s.config:build(events.length).config);
   const typers=s.order.filter(r=>s.members[r].status==="working");
   setHTML($("typers"),typers.map(r=>`<div class="msg typing"><div class="ava">${ICON[r]||"🤖"}</div><div class="col"><div class="h"><b>${esc(nameOf(s,r))}</b> ${tr("typing")}</div><div class="bub"><i></i><i></i><i></i></div></div></div>`).join(""));
-  if(atEnd)box.scrollTop=box.scrollHeight;
+  const lastMsg=s.msgs[s.msgs.length-1],direct=s.msgs.length>prevCount&&lastMsg&&!lastMsg.sys&&(lastMsg.frm==="human"||lastMsg.to==="human");
+  if(atEnd||direct)box.scrollTop=box.scrollHeight;  // đang ở cuối thì bám theo; tin gửi tới/từ người dùng luôn cuộn xuống
   const total=s.msgs.filter(m=>!m.sys).length;$("count").textContent=tr("count",total);
   if(chatOpen())seen=total;const un=Math.max(0,total-seen);$("unread").hidden=!un;$("unread").textContent=un>99?"99+":un;
 

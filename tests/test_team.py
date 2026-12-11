@@ -231,6 +231,21 @@ class TeamFlow(unittest.TestCase):
         self.assertEqual(got[0][0], "frontend")
         t.stop()
 
+    def test_rm_only_temp_test_files_without_approval(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("guardlib3", Path(__file__).resolve().parent.parent / ".claude/hooks/guardlib.py")
+        g = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(g)
+        d = str(repo())
+        for ok in ("rm tmp/a.py", "rm tmp_test_x.py", "rm -f .pytest_cache/x", "rm out.tmp", "rm backend/tests/__pycache__/a.pyc"):
+            self.assertIsNone(g.command_problem(ok, d), ok)
+        for bad in ("rm src/app.py", "rm README.md", "rm -rf tmp"):
+            self.assertIsNotNone(g.command_problem(bad, d), bad)
+        from monitor import grants
+        self.assertEqual(grants.risk("backend/tests/**", "xoá file test tạm thời"), "")
+        self.assertTrue(grants.risk("backend/**", "xoá file"))
+        self.assertTrue(grants.risk("backend/tests/**", "xoá file tmp và đọc token"))
+
     def test_shared_hooks_fit_the_hub_workflow(self):
         import importlib.util, os
         spec = importlib.util.spec_from_file_location("guardlib2", Path(__file__).resolve().parent.parent / ".claude/hooks/guardlib.py")
@@ -269,12 +284,13 @@ class TeamFlow(unittest.TestCase):
         t._release_next()  # đội rảnh nhưng leader chưa báo kết quả: việc cũ chưa đóng
         self.assertEqual(t.queue, ["việc mới"])
         self.assertIn("evidence", t.tool("leader", "finish_task", {"result": "success", "summary": "xong"}))
+        self.assertIn("audit", t.tool("leader", "finish_task", {"result": "success", "summary": "xong", "evidence": "pytest 5 passed"}))
         self.assertIn("tried", t.tool("leader", "finish_task", {"result": "partial", "summary": "dở"}))
         self.assertIn("chỉ leader", t.tool("backend", "finish_task", {"result": "success", "summary": "x", "evidence": "y"}))
         t.members["backend"].busy = True
         self.assertIn("còn đang làm", t.tool("leader", "finish_task", {"result": "success", "summary": "x", "evidence": "y"}))
         t.members["backend"].busy = False
-        self.assertIn("đã báo", t.tool("leader", "finish_task", {"result": "success", "summary": "xong", "evidence": "pytest 5 passed"}))
+        self.assertIn("đã báo", t.tool("leader", "finish_task", {"result": "success", "summary": "xong", "evidence": "pytest 5 passed", "audit": "mục 1 xong ở a.py"}))
         self.assertTrue(any(e["type"] == "message" and e["to"] == "human" and "Hoàn thành 100%" in e["text"] and "pytest 5 passed" in e["text"] for e in t.hub.events))
         t._release_next()
         self.assertEqual(t.queue, [])

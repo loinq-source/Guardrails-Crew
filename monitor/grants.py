@@ -19,15 +19,20 @@ _lock = threading.Lock()
 # Quyền nguy hiểm: leader phải hỏi người dùng. Còn lại leader tự duyệt.
 RISKY_REASON = re.compile(r"xo[áa]|x[óo]a|delete|remove|\brm\b|drop\b|purge|wipe|token|secret|password|m[ậa]t kh[ẩa]u|credential|api[ _-]?key|private key|"
                           r"kho[áa] b[íi] m[ậa]t|nh[ạa]y c[ảa]m|sensitive|\.env|cookie|session", re.I)
+DELETE_WORD = re.compile(r"xo[áa]|x[óo]a|delete|remove|rm", re.I)
+TEMP_HINT = re.compile(r"test t[ạa]m|file t[ạa]m|t[ạa]m th[ờo]i|temp(orary)?\b|\btmp\b|scratch|__pycache__|\.pytest_cache|cache", re.I)
 RISKY_SEGMENT = re.compile(r"^(\.github|infra|deploy|deployment|terraform|k8s|helm|ci|workflows|migrations?|release|prod|production)$|"
                            r"^dockerfile|token|credential|passw|auth|cert|private", re.I)
 
 
 def risk(glob: str, reason: str) -> str:
     """'' nếu quyền ghi an toàn để leader tự duyệt; ngược lại là lý do nguy hiểm (leader phải hỏi người dùng)."""
-    m = RISKY_REASON.search(reason or "")
-    if m:
-        return f"lý do nhắc tới «{m.group(0)}» (xoá file hoặc dữ liệu nhạy cảm)"
+    hits = [x.group(0) for x in RISKY_REASON.finditer(reason or "")]
+    # Xoá file test/đầu ra tạm thời là việc an toàn, không cần hỏi người dùng
+    other = [h for h in hits if not DELETE_WORD.fullmatch(h)]
+    hits = other or ([] if hits and TEMP_HINT.search(reason or "") else hits)
+    if hits:
+        return f"lý do nhắc tới «{hits[0]}» (xoá file hoặc dữ liệu nhạy cảm)"
     parts = glob.split("/")
     for seg in parts:
         if RISKY_SEGMENT.search(seg):
